@@ -20,7 +20,7 @@ NSEC がクリアテキストのドメイン名を Next Domain Name に含むの
 | Class | `CLASS_IN` (1) |
 | Type | `TYPE_NSEC3` (50) |
 | TTL | TTL（秒） |
-| RDATA | Hash Algorithm(1) + Flags(1) + Iterations(2) + Salt Length(1) + Salt(n) + Hash Length(1) + Next Hashed Owner Name(label length + name) + Type Bit Maps |
+| RDATA | Hash Algorithm(1) + Flags(1) + Iterations(2) + Salt Length(1) + Salt(n) + Hash Length(1) + Next Hashed Owner Name(Hash Length オクテットの生ハッシュ) + Type Bit Maps |
 
 `RecordNSEC3` の中身フィールドは以下のとおりです。
 
@@ -30,7 +30,7 @@ NSEC がクリアテキストのドメイン名を Next Domain Name に含むの
 | Flags | `uint8` | フラグ（`FlagOptOut` = 0x01） |
 | Iterations | `uint16` | ハッシュ反復回数 |
 | Salt | `[]byte` | ソルト（長さ 0〜255 オクテット） |
-| NextHashedName | `[]byte` | 次のハッシュ化所有者名（ラベル長オクテット付き） |
+| NextHashedName | `[]byte` | 次のハッシュ化所有者名（生ハッシュ値。RFC 5155 §3.2.1、長さプレフィックスも base32hex 符号化もなし。wire 上は直前の Hash Length オクテットで長さが示される） |
 | Types | `[]ResourceType` | 存在する RR タイプのリスト |
 
 ## 主要な API
@@ -97,11 +97,11 @@ wire := []byte{
     0x02, // salt length: 2
     0x11, 0x22, // salt
     0x03, // hash length: 3
-    0x03, 0x33, 0x44, 0x55, // label length 3 + hashed name
+    0x33, 0x44, 0x55, // next hashed owner name: 3 raw bytes
     0x00, 0x01, 0x60, // type bitmap: window 0, length 1, TYPE_A + TYPE_NS
 }
 nsec3, end, err := dnsmsg.ParseRecordNSEC3(wire, 0, uint32(len(wire)))
-// err == nil, end == 15
+// err == nil, end == 14
 fmt.Println(nsec3.String()) // "1 0 10 1122 334455 A NS"
 ```
 
@@ -114,7 +114,6 @@ Type Bit Maps は `end`（RDLENGTH 由来のレコード終端オフセット）
 | 各フィールドが不足 | `cannot parse NSEC3 ...` |
 | ソルトがレコード範囲を超える | `NSEC3 salt extends beyond record` |
 | 次のハッシュ化所有者名がレコード範囲を超える | `NSEC3 next hashed owner name extends beyond record` |
-| ラベル長が Hash Length と不一致 | `NSEC3 next hashed owner name label length X does not match hash length Y` |
 | タイプビットマップが不正 | `cannot parse NSEC3 type bit maps: ...` |
 | `begin` オフセットが範囲外 | `out of bound in parsing domainname` |
 
@@ -126,7 +125,7 @@ NSEC3 の Type Bit Maps は NSEC と同じ形式です。各ウィンドウは 3
 
 ## レコード全体の round-trip（`ParseResourceRecord`、実測確認済み）
 
-NSEC3 レコード（ハッシュアルゴリズム SHA-1、フラグ 0、反復回数 10、ソルト `1122`、次のハッシュ化所有者名 `334455`、タイプ `A` と `NS`）の wire format の例（合計 15 バイト）:
+NSEC3 レコード（ハッシュアルゴリズム SHA-1、フラグ 0、反復回数 10、ソルト `1122`、次のハッシュ化所有者名 `334455`、タイプ `A` と `NS`）の wire format の例（合計 14 バイト）:
 
 ```
 01                                       ;; Hash Algorithm: SHA-1 (1)
@@ -135,7 +134,7 @@ NSEC3 レコード（ハッシュアルゴリズム SHA-1、フラグ 0、反復
 02                                       ;; Salt Length: 2
 11 22                                    ;; Salt: 0x1122
 03                                       ;; Hash Length: 3
-03 33 44 55                              ;; Next Hashed Owner Name: label length 3 + 3 bytes
+33 44 55                                 ;; Next Hashed Owner Name: 3 raw bytes
 00                                       ;; type bitmap window 0
 01                                       ;; bitmap length 1
 60                                       ;; bitmap: TYPE_A(bit6) + TYPE_NS(bit5)
@@ -144,11 +143,11 @@ NSEC3 レコード（ハッシュアルゴリズム SHA-1、フラグ 0、反復
 ```go
 wire := []byte{
     0x01, 0x00, 0x00, 0x0a, 0x02, 0x11, 0x22,
-    0x03, 0x03, 0x33, 0x44, 0x55,
+    0x03, 0x33, 0x44, 0x55,
     0x00, 0x01, 0x60,
 }
 rr, end, err := dnsmsg.ParseResourceRecord(wire, 0)
-// err == nil, end == 15
+// err == nil, end == 14
 // rr.Type == TYPE_NSEC3, rr.Class == CLASS_IN (想定)
 fmt.Println(rr.String()) // "<name> 1 50 <TTL> 1 0 10 1122 334455 A NS"
 
@@ -172,7 +171,7 @@ nsec3 := dnsmsg.NewRecordNSEC3(
     []dnsmsg.ResourceType{dnsmsg.TYPE_A, dnsmsg.TYPE_NS},
 )
 n := nsec3.AppendWireFormat(&w, db)
-// n == 15、w は上記 round-trip 例と同じ 15 バイト
+// n == 14、w は上記 round-trip 例と同じ 14 バイト
 ```
 
 `AppendWireFormat` は NSEC3 の RDATA をバイト列として書き出します。NSEC3 の RDATA にはドメイン名を含まないため、`db`（`NameCompressionDB`）は未使用（nil の渡しも可能）です。

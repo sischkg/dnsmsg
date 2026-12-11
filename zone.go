@@ -4,9 +4,15 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/sha1"
+	"encoding/base32"
 	"fmt"
 	"sort"
+	"strings"
 )
+
+// nsec3HexEncoding is the base32hex alphabet (RFC 4648 Section 7) with no
+// padding, used to encode NSEC3 hashed owner names (RFC 5155 Section 1.3).
+var nsec3HexEncoding = base32.HexEncoding.WithPadding(base32.NoPadding)
 
 // Zone は DNS ゾーンを表します。オリジン（ゾーンのルートドメイン名）、
 // デフォルト TTL、およびゾーン内の RRSet の集合を持ちます。
@@ -352,13 +358,19 @@ func nsec3Hash(name DomainName, salt []byte, iterations uint16) []byte {
 	return digest
 }
 
-// nsec3HashToLabel は NSEC3 ハッシュ値を長さプレフィックス付きラベル
-// のワイヤフォーマットに変換する（先頭にハッシュ長の1オクテットを付ける）。
-func nsec3HashToLabel(hash []byte) []byte {
-	label := make([]byte, 0, 1+len(hash))
-	label = append(label, uint8(len(hash)))
-	label = append(label, hash...)
-	return label
+// nsec3OwnerName は NSEC3 ハッシュ値から NSEC3 RR のオーナー名を構築する
+// （RFC 5155 Section 7.1）。ハッシュ値を base32hex（小文字・パディングなし）で
+// エンコードした単一ラベルを origin の前に付けた名前を返す。
+func nsec3OwnerName(hash []byte, origin DomainName) (DomainName, error) {
+	encoded := strings.ToLower(nsec3HexEncoding.EncodeToString(hash))
+	label, err := NewLabel([]byte(encoded))
+	if err != nil {
+		return DomainName{}, fmt.Errorf("cannot build NSEC3 owner name: %w", err)
+	}
+	labels := make([]Label, 0, 1+len(origin.labels))
+	labels = append(labels, label)
+	labels = append(labels, origin.labels...)
+	return NewDomainNameFromLabel(labels)
 }
 
 // SignNSEC3 はゾーンを NSEC3 (RFC 5155) で署名する。
@@ -395,10 +407,6 @@ func (z Zone) SignNSEC3(signer crypto.Signer, algorithm uint8, keyTag uint16, si
 
 	if hashAlgorithm != HashAlgorithmSHA1 {
 		return nil, fmt.Errorf("unsupported NSEC3 hash algorithm %d", hashAlgorithm)
-	}
-
-	if iterations == 0 {
-		return nil, fmt.Errorf("NSEC3 iterations must be non-zero")
 	}
 
 	var records []ResourceRecord
@@ -464,12 +472,18 @@ func (z Zone) SignNSEC3(signer crypto.Signer, algorithm uint8, keyTag uint16, si
 			flags,
 			iterations,
 			salt,
-			nsec3HashToLabel(nextHash),
+			nextHash,
 			entry.types,
 		)
 
+		// NSEC3 RR のオーナー名はハッシュ値の base32hex 名（RFC 5155 §7.1）。
+		ownerName, err := nsec3OwnerName(entry.hash, z.Origin)
+		if err != nil {
+			return nil, fmt.Errorf("cannot build NSEC3 owner name for %s: %w", entry.name, err)
+		}
+
 		nsec3RR := ResourceRecord{
-			Name:  entry.name,
+			Name:  ownerName,
 			Class: z.DefaultTTLClass(),
 			Type:  TYPE_NSEC3,
 			TTL:   z.DefaultTTL,
@@ -477,15 +491,15 @@ func (z Zone) SignNSEC3(signer crypto.Signer, algorithm uint8, keyTag uint16, si
 		}
 		records = append(records, nsec3RR)
 
-		// NSEC3 レコードに対する RRSIG を生成
-		nsec3RS := NewRRSet(entry.name, z.DefaultTTLClass(), TYPE_NSEC3, z.DefaultTTL, nsec3)
+		// NSEC3 レコードに対する RRSIG を生成（署名対象もハッシュ名）
+		nsec3RS := NewRRSet(ownerName, z.DefaultTTLClass(), TYPE_NSEC3, z.DefaultTTL, nsec3)
 		nsec3RRSIG, err := SignRRSet(&nsec3RS, signer, algorithm, keyTag, signerName, inception, expiration)
 		if err != nil {
 			return nil, fmt.Errorf("cannot sign NSEC3 for %s: %w", entry.name, err)
 		}
 
 		nsec3RRSIGRR := ResourceRecord{
-			Name:  entry.name,
+			Name:  ownerName,
 			Class: z.DefaultTTLClass(),
 			Type:  TYPE_RRSIG,
 			TTL:   z.DefaultTTL,
@@ -495,12 +509,7 @@ func (z Zone) SignNSEC3(signer crypto.Signer, algorithm uint8, keyTag uint16, si
 	}
 
 	// 4) ゾーンアペックスに対する NSEC3PARAM レコードを生成
-	apexTypes, ok := typesMap[z.Origin.String()]
-	if !ok {
-		// アペックスにレコードがなくても NSEC3PARAM は生成する（空のタイプリスト）
-		apexTypes = nil
-	}
-	nsec3param := NewRecordNSEC3PARAM(hashAlgorithm, flags, iterations, salt, apexTypes)
+	nsec3param := NewRecordNSEC3PARAM(hashAlgorithm, flags, iterations, salt)
 
 	nsec3paramRR := ResourceRecord{
 		Name:  z.Origin,

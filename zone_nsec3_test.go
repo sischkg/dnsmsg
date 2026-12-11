@@ -11,6 +11,8 @@ import (
 	"crypto/sha256"
 	"encoding/asn1"
 	"math/big"
+	"sort"
+	"strings"
 	"testing"
 )
 
@@ -275,10 +277,24 @@ func TestZoneSignNSEC3Errors(t *testing.T) {
 		}
 	})
 
-	t.Run("zero iterations", func(t *testing.T) {
+	t.Run("zero iterations accepted (RFC 9276)", func(t *testing.T) {
 		privateKey, _ := rsa.GenerateKey(rand.Reader, 2048)
-		if _, err := z.SignNSEC3(privateKey, 8, 12345, signerName, 0, 0, 1, 0, 0, nil); err == nil {
-			t.Errorf("Zone.SignNSEC3() expected error for zero iterations, got nil")
+		records, err := z.SignNSEC3(privateKey, 8, 12345, signerName, 0, 0, 1, 0, 0, nil)
+		if err != nil {
+			t.Errorf("Zone.SignNSEC3() with zero iterations error = %v, want nil", err)
+		}
+		// 生成された NSEC3 / NSEC3PARAM の Iterations は 0
+		for _, rr := range records {
+			switch rd := rr.RData.(type) {
+			case RecordNSEC3:
+				if rd.Iterations != 0 {
+					t.Errorf("NSEC3 Iterations = %d, want 0", rd.Iterations)
+				}
+			case RecordNSEC3PARAM:
+				if rd.Iterations != 0 {
+					t.Errorf("NSEC3PARAM Iterations = %d, want 0", rd.Iterations)
+				}
+			}
 		}
 	})
 
@@ -331,41 +347,47 @@ func TestZoneSignNSEC3Chain(t *testing.T) {
 		t.Errorf("expected 3 NSEC3 records, got %d", len(nsec3s))
 	}
 
-	// ハッシュ値を計算して順序を確認
+	// 各平文名のハッシュとハッシュ名（オーナー名）を計算し、ハッシュ順にソート
 	type hashedName struct {
-		name string
-		hash []byte
+		plain DomainName
+		owner string // base32hex ハッシュ名
+		hash  []byte
 	}
 	var hashed []hashedName
-	for nameStr := range nsec3s {
-		name := testDomainName(t, nameStr)
-		hash := computeNSEC3HashSHA1(name, salt)
-		hashed = append(hashed, hashedName{name: nameStr, hash: hash})
-	}
-
-	// ハッシュ値でソート
-	for i := 0; i < len(hashed); i++ {
-		for j := i + 1; j < len(hashed); j++ {
-			if bytes.Compare(hashed[i].hash, hashed[j].hash) > 0 {
-				hashed[i], hashed[j] = hashed[j], hashed[i]
-			}
+	for _, plain := range []DomainName{a, b, origin} {
+		hash := computeNSEC3HashSHA1(plain, salt)
+		owner, err := nsec3OwnerName(hash, origin)
+		if err != nil {
+			t.Fatalf("nsec3OwnerName() error = %v", err)
 		}
+		hashed = append(hashed, hashedName{plain: plain, owner: owner.String(), hash: hash})
 	}
+	sort.Slice(hashed, func(i, j int) bool {
+		return bytes.Compare(hashed[i].hash, hashed[j].hash) < 0
+	})
 
-	// 各 NSEC3 の NextHashedName が次のハッシュ値を指していることを確認
+	// NSEC3 レコードのオーナー名がハッシュ名であり、NextHashedName が次の
+	// 生ハッシュ値を指すこと（RFC 5155 §3.2.1: base32hex でなく生ハッシュ）を確認
 	for i, h := range hashed {
+		nsec3, ok := nsec3s[h.owner]
+		if !ok {
+			t.Errorf("NSEC3 for hashed owner %s (plain %s) not found", h.owner, h.plain)
+			continue
+		}
 		nextIdx := (i + 1) % len(hashed)
-		expectedNext := nsec3HashToLabel(hashed[nextIdx].hash)
-
-		nsec3 := nsec3s[h.name]
-		if !bytes.Equal(nsec3.NextHashedName, expectedNext) {
-			t.Errorf("NSEC3 %s NextHashedName = %x, want %x (next: %s)",
-				h.name, nsec3.NextHashedName, expectedNext, hashed[nextIdx].name)
+		if !bytes.Equal(nsec3.NextHashedName, hashed[nextIdx].hash) {
+			t.Errorf("NSEC3 %s NextHashedName = %x, want %x (next plain: %s)",
+				h.owner, nsec3.NextHashedName, hashed[nextIdx].hash, hashed[nextIdx].plain)
 		}
 	}
 
-	// 各 NSEC3 の Types に適切なタイプが含まれていること
-	if nsec3A, ok := nsec3s["a.example.com."]; ok {
+	// 各 NSEC3 の Types に適切なタイプが含まれていること（オーナー名で引く）
+	ownerOf := func(plain DomainName) string {
+		h := computeNSEC3HashSHA1(plain, salt)
+		owner, _ := nsec3OwnerName(h, origin)
+		return owner.String()
+	}
+	if nsec3A, ok := nsec3s[ownerOf(a)]; ok {
 		foundA := false
 		for _, typ := range nsec3A.Types {
 			if typ == TYPE_A {
@@ -373,10 +395,12 @@ func TestZoneSignNSEC3Chain(t *testing.T) {
 			}
 		}
 		if !foundA {
-			t.Errorf("NSEC3 a.example.com. missing TYPE_A in types")
+			t.Errorf("NSEC3 for a.example.com. missing TYPE_A in types")
 		}
+	} else {
+		t.Errorf("NSEC3 for a.example.com. not found")
 	}
-	if nsec3Origin, ok := nsec3s["example.com."]; ok {
+	if nsec3Origin, ok := nsec3s[ownerOf(origin)]; ok {
 		foundSOA := false
 		for _, typ := range nsec3Origin.Types {
 			if typ == TYPE_SOA {
@@ -384,8 +408,10 @@ func TestZoneSignNSEC3Chain(t *testing.T) {
 			}
 		}
 		if !foundSOA {
-			t.Errorf("NSEC3 example.com. missing TYPE_SOA in types")
+			t.Errorf("NSEC3 for example.com. missing TYPE_SOA in types")
 		}
+	} else {
+		t.Errorf("NSEC3 for example.com. not found")
 	}
 }
 
@@ -470,13 +496,27 @@ func TestNSEC3Hash(t *testing.T) {
 	}
 }
 
-func TestNSEC3HashToLabel(t *testing.T) {
-	hash := []byte{0x01, 0x02, 0x03}
-	label := nsec3HashToLabel(hash)
+func TestNSEC3OwnerName(t *testing.T) {
+	origin := testDomainName(t, "example.com.")
+	name := testDomainName(t, "www.example.com.")
+	salt := []byte{0x01, 0x02}
 
-	want := []byte{0x03, 0x01, 0x02, 0x03}
-	if !bytes.Equal(label, want) {
-		t.Errorf("nsec3HashToLabel() = %x, want %x", label, want)
+	hash := nsec3Hash(name, salt, 1)
+	owner, err := nsec3OwnerName(hash, origin)
+	if err != nil {
+		t.Fatalf("nsec3OwnerName() error = %v", err)
+	}
+
+	// 第1ラベルはハッシュ値の base32hex（小文字・パディングなし）エンコード
+	wantLabel := strings.ToLower(nsec3HexEncoding.EncodeToString(hash))
+	gotLabel := owner.labels[0].String()
+	if gotLabel != wantLabel {
+		t.Errorf("owner first label = %q, want %q", gotLabel, wantLabel)
+	}
+
+	// 残りのラベルは origin（オーナー名はハッシュ名 . origin）
+	if !owner.Equal(testDomainName(t, wantLabel+".example.com.")) {
+		t.Errorf("owner name = %q, want %q", owner.String(), wantLabel+".example.com.")
 	}
 }
 

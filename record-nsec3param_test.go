@@ -7,14 +7,13 @@ import (
 )
 
 func TestParseRecordNSEC3PARAM(t *testing.T) {
-	// Salt = 0x1122, Type Bitmap: window 0, length 1, bitmap 0x60 (A + NS)
+	// Salt = 0x1122. NSEC3PARAM RDATA carries no type bitmap (RFC 5155 §4.2).
 	base := []byte{
 		0x01,       // hash algorithm: SHA-1
 		0x00,       // flags
 		0x00, 0x0a, // iterations: 10
 		0x02,       // salt length: 2
 		0x11, 0x22, // salt
-		0x00, 0x01, 0x60, // type bitmap: window 0, length 1, A + NS
 	}
 
 	tests := []struct {
@@ -35,46 +34,41 @@ func TestParseRecordNSEC3PARAM(t *testing.T) {
 				Flags:         0,
 				Iterations:    10,
 				Salt:          []byte{0x11, 0x22},
-				Types:         []ResourceType{TYPE_A, TYPE_NS},
 			},
 			wantPos: uint32(len(base)),
 			wantErr: false,
 		},
 		{
 			name: "valid NSEC3PARAM record with opt-out flag",
-			input: append(
-				[]byte{0x01, 0x01, 0x00, 0x05}, // hash alg SHA-1, flag opt-out, iterations 5
-				0x00,                           // salt length 0
-				// no type bit maps
-			),
+			input: []byte{
+				0x01, 0x01, 0x00, 0x05, // hash alg SHA-1, flag opt-out, iterations 5
+				0x00, // salt length 0
+			},
 			begin: 0,
 			want: RecordNSEC3PARAM{
 				HashAlgorithm: HashAlgorithmSHA1,
 				Flags:         FlagOptOut,
 				Iterations:    5,
 				Salt:          []byte{},
-				Types:         []ResourceType{},
 			},
 			wantPos: 5,
 			wantErr: false,
 		},
 		{
 			name: "valid NSEC3PARAM record with salt and iterations",
-			input: append(
-				[]byte{0x01, 0x00, 0x00, 0x64}, // hash alg SHA-1, flags 0, iterations 100
-				0x04,                           // salt length 4
-				0xaa, 0xbb, 0xcc, 0xdd,         // salt
-				0x00, 0x01, 0x40, // type bitmap: window 0, length 1, type A
-			),
+			input: []byte{
+				0x01, 0x00, 0x00, 0x64, // hash alg SHA-1, flags 0, iterations 100
+				0x04,                   // salt length 4
+				0xaa, 0xbb, 0xcc, 0xdd, // salt
+			},
 			begin: 0,
 			want: RecordNSEC3PARAM{
 				HashAlgorithm: HashAlgorithmSHA1,
 				Flags:         0,
 				Iterations:    100,
 				Salt:          []byte{0xaa, 0xbb, 0xcc, 0xdd},
-				Types:         []ResourceType{TYPE_A},
 			},
-			wantPos: 12,
+			wantPos: 9,
 			wantErr: false,
 		},
 		{
@@ -155,31 +149,24 @@ func TestNewRecordNSEC3PARAMFromString(t *testing.T) {
 	}{
 		{
 			name:  "valid NSEC3PARAM string",
-			input: "1 0 10 1122 A NS",
+			input: "1 0 10 1122",
 			want: RecordNSEC3PARAM{
 				HashAlgorithm: HashAlgorithmSHA1,
 				Flags:         0,
 				Iterations:    10,
 				Salt:          []byte{0x11, 0x22},
-				Types:         []ResourceType{TYPE_A, TYPE_NS},
-			},
-			wantErr: false,
-		},
-		{
-			name:  "valid NSEC3PARAM string with numeric type",
-			input: "1 0 10 1122 1 2",
-			want: RecordNSEC3PARAM{
-				HashAlgorithm: HashAlgorithmSHA1,
-				Flags:         0,
-				Iterations:    10,
-				Salt:          []byte{0x11, 0x22},
-				Types:         []ResourceType{TYPE_A, TYPE_NS},
 			},
 			wantErr: false,
 		},
 		{
 			name:    "invalid format - too few fields",
-			input:   "1 0 10 1122",
+			input:   "1 0 10",
+			want:    RecordNSEC3PARAM{},
+			wantErr: true,
+		},
+		{
+			name:    "invalid format - trailing type field",
+			input:   "1 0 10 1122 A",
 			want:    RecordNSEC3PARAM{},
 			wantErr: true,
 		},
@@ -191,19 +178,13 @@ func TestNewRecordNSEC3PARAMFromString(t *testing.T) {
 		},
 		{
 			name:    "invalid format - non-numeric hash algorithm",
-			input:   "sha1 0 10 1122 A",
+			input:   "sha1 0 10 1122",
 			want:    RecordNSEC3PARAM{},
 			wantErr: true,
 		},
 		{
 			name:    "invalid format - invalid salt hex",
-			input:   "1 0 10 zz A",
-			want:    RecordNSEC3PARAM{},
-			wantErr: true,
-		},
-		{
-			name:    "invalid format - unknown type",
-			input:   "1 0 10 1122 FOO",
+			input:   "1 0 10 zz",
 			want:    RecordNSEC3PARAM{},
 			wantErr: true,
 		},
@@ -230,26 +211,24 @@ func TestRecordNSEC3PARAMString(t *testing.T) {
 		want  string
 	}{
 		{
-			name: "A and NS types",
+			name: "with salt",
 			input: RecordNSEC3PARAM{
 				HashAlgorithm: HashAlgorithmSHA1,
 				Flags:         0,
 				Iterations:    10,
 				Salt:          []byte{0x11, 0x22},
-				Types:         []ResourceType{TYPE_A, TYPE_NS},
 			},
-			want: "1 0 10 1122 A NS",
+			want: "1 0 10 1122",
 		},
 		{
-			name: "opt-out flag with empty salt and types",
+			name: "opt-out flag with empty salt",
 			input: RecordNSEC3PARAM{
 				HashAlgorithm: HashAlgorithmSHA1,
 				Flags:         FlagOptOut,
 				Iterations:    5,
 				Salt:          []byte{},
-				Types:         []ResourceType{},
 			},
-			want: "1 1 5  ",
+			want: "1 1 5 ",
 		},
 	}
 
@@ -264,7 +243,7 @@ func TestRecordNSEC3PARAMString(t *testing.T) {
 }
 
 func TestRecordNSEC3PARAMType(t *testing.T) {
-	nsec3param := NewRecordNSEC3PARAM(1, 0, 10, []byte{0x11}, []ResourceType{TYPE_A})
+	nsec3param := NewRecordNSEC3PARAM(1, 0, 10, []byte{0x11})
 	if nsec3param.Type() != TYPE_NSEC3PARAM {
 		t.Errorf("RecordNSEC3PARAM.Type() = %v, want %v", nsec3param.Type(), TYPE_NSEC3PARAM)
 	}
@@ -276,7 +255,6 @@ func TestRecordNSEC3PARAMCanonicalWireFormat(t *testing.T) {
 		0,
 		10,
 		[]byte{0x11, 0x22},
-		[]ResourceType{TYPE_A, TYPE_NS},
 	)
 	want := []byte{
 		0x01,       // hash algorithm
@@ -284,7 +262,6 @@ func TestRecordNSEC3PARAMCanonicalWireFormat(t *testing.T) {
 		0x00, 0x0a, // iterations: 10
 		0x02,       // salt length
 		0x11, 0x22, // salt
-		0x00, 0x01, 0x60, // type bitmap: window 0, length 1, A + NS
 	}
 
 	got := nsec3param.CanonicalWireFormat()
@@ -299,7 +276,6 @@ func TestRecordNSEC3PARAMRoundTrip(t *testing.T) {
 		0,
 		10,
 		[]byte{0x11, 0x22},
-		[]ResourceType{TYPE_A, TYPE_NS},
 	)
 
 	wire := original.CanonicalWireFormat()
@@ -313,6 +289,10 @@ func TestRecordNSEC3PARAMRoundTrip(t *testing.T) {
 	if !reflect.DeepEqual(parsed, original) {
 		t.Errorf("round trip got = %v, want %v", parsed, original)
 	}
+	// The RDATA length is exactly 4 + 1 + len(salt), with no type bitmap.
+	if len(wire) != 4+1+len(original.Salt) {
+		t.Errorf("NSEC3PARAM RDATA length = %d, want %d", len(wire), 4+1+len(original.Salt))
+	}
 }
 
 func TestRecordNSEC3PARAMAppendWireFormat(t *testing.T) {
@@ -321,7 +301,6 @@ func TestRecordNSEC3PARAMAppendWireFormat(t *testing.T) {
 		0,
 		10,
 		[]byte{0x11, 0x22},
-		[]ResourceType{TYPE_A, TYPE_NS},
 	)
 	db := NewNameCompressionDB()
 
@@ -330,7 +309,6 @@ func TestRecordNSEC3PARAMAppendWireFormat(t *testing.T) {
 
 	want := []byte{
 		0x01, 0x00, 0x00, 0x0a, 0x02, 0x11, 0x22,
-		0x00, 0x01, 0x60,
 	}
 	if size != uint32(len(want)) {
 		t.Errorf("AppendWireFormat() size = %v, want %d", size, len(want))
@@ -353,8 +331,8 @@ func TestRecordNSEC3PARAMAppendWireFormat(t *testing.T) {
 }
 
 func TestRecordNSEC3PARAMFromStringRoundTrip(t *testing.T) {
-	input := "1 0 10 1122 A NS"
-	want := "1 0 10 1122 A NS"
+	input := "1 0 10 1122"
+	want := "1 0 10 1122"
 
 	nsec3param, err := NewRecordNSEC3PARAMFromString(input)
 	if err != nil {
@@ -368,8 +346,7 @@ func TestRecordNSEC3PARAMFromStringRoundTrip(t *testing.T) {
 }
 
 func TestNewRecordNSEC3PARAM(t *testing.T) {
-	types := []ResourceType{TYPE_NS, TYPE_A} // unsorted input
-	nsec3param := NewRecordNSEC3PARAM(1, 0, 10, []byte{0x11}, types)
+	nsec3param := NewRecordNSEC3PARAM(1, 0, 10, []byte{0x11})
 
 	if nsec3param.HashAlgorithm != 1 {
 		t.Errorf("HashAlgorithm = %v, want 1", nsec3param.HashAlgorithm)
@@ -380,10 +357,6 @@ func TestNewRecordNSEC3PARAM(t *testing.T) {
 	if !bytes.Equal(nsec3param.Salt, []byte{0x11}) {
 		t.Errorf("Salt = %v, want [0x11]", nsec3param.Salt)
 	}
-	wantTypes := []ResourceType{TYPE_A, TYPE_NS} // sorted
-	if !reflect.DeepEqual(nsec3param.Types, wantTypes) {
-		t.Errorf("Types = %v, want %v", nsec3param.Types, wantTypes)
-	}
 }
 
 func TestRecordNSEC3PARAMMarshalJSON(t *testing.T) {
@@ -392,7 +365,6 @@ func TestRecordNSEC3PARAMMarshalJSON(t *testing.T) {
 		0,
 		10,
 		[]byte{0x11, 0x22},
-		[]ResourceType{TYPE_A, TYPE_NS},
 	)
 	data, err := nsec3param.MarshalJSON()
 	if err != nil {

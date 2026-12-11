@@ -29,9 +29,10 @@ const (
 //	/      Hash Length    /   Next Hashed Owner Name  /    Type Bit Maps    /
 //	+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 //
-// The Next Hashed Owner Name is encoded as a length-prefixed label: the
-// first octet is the label length (which must equal Hash Length), followed
-// by Hash Length octets of the hashed owner name.
+// NextHashedName holds the raw Next Hashed Owner Name (RFC 5155
+// Section 3.2.1): the unmodified binary hash value, without a length prefix.
+// On the wire it is preceded by the single Hash Length octet; it is not a
+// length-prefixed label and is not base32hex encoded.
 type RecordNSEC3 struct {
 	HashAlgorithm  uint8
 	Flags          uint8
@@ -73,9 +74,8 @@ func (r RecordNSEC3) AppendWireFormat(w *WireFormat, db *NameCompressionDB) uint
 	size += w.AppendUInt16(r.Iterations)
 	size += w.AppendUInt8(uint8(len(r.Salt)))
 	size += w.AppendBytes(r.Salt)
-	// Hash Length (1 octet)
-	size += w.AppendUInt8(uint8(len(r.NextHashedName)))
-	// Next Hashed Owner Name: label length (= Hash Length) + hashed name
+	// Hash Length (1 octet) + Next Hashed Owner Name (raw hash, Hash Length
+	// octets; RFC 5155 Section 3.2.1).
 	size += w.AppendUInt8(uint8(len(r.NextHashedName)))
 	size += w.AppendBytes(r.NextHashedName)
 	size += appendTypeBitMaps(w, r.Types)
@@ -282,20 +282,10 @@ func ParseRecordNSEC3(w WireFormat, begin uint32, end uint32) (r RecordNSEC3, po
 	}
 	p++
 
-	// Next Hashed Owner Name (Hash Length octets, length-prefixed label)
-	// The wire format of the hashed name is a single label: a length octet
-	// followed by Hash Length octets.  The length octet must equal Hash Length.
-	if p+1+uint32(hashLength) > end {
+	// Next Hashed Owner Name (Hash Length octets of raw hash; RFC 5155
+	// Section 3.2.1).
+	if p+uint32(hashLength) > end {
 		return r, begin, fmt.Errorf("NSEC3 next hashed owner name extends beyond record")
-	}
-	labelLength, err := w.GetUInt8(p)
-	if err != nil {
-		return r, begin, fmt.Errorf("cannot parse NSEC3 next hashed owner name label length: %w", err)
-	}
-	p++
-	if uint32(labelLength) != uint32(hashLength) {
-		return r, begin, fmt.Errorf("NSEC3 next hashed owner name label length %d does not match hash length %d",
-			labelLength, hashLength)
 	}
 	nextHashedName := w[p : p+uint32(hashLength)]
 	p += uint32(hashLength)

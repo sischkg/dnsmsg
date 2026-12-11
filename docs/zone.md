@@ -241,7 +241,7 @@ func (z Zone) SignNSEC3(signer crypto.Signer, algorithm uint8, keyTag uint16, si
 | `expiration` | `uint32` | 署名有効期限（Unix秒、0なら無期限） |
 | `hashAlgorithm` | `uint8` | NSEC3 ハッシュアルゴリズム（`HashAlgorithmSHA1` = 1） |
 | `flags` | `uint8` | NSEC3 フラグ（`FlagOptOut` = 0x01、オプトアウト） |
-| `iterations` | `uint16` | ハッシュ反復回数（0不可） |
+| `iterations` | `uint16` | ハッシュ反復回数（RFC 9276 は 0 を推奨。0 も受理する） |
 | `salt` | `[]byte` | ソルト値（空スライス可） |
 
 ### 戻り値
@@ -254,7 +254,13 @@ func (z Zone) SignNSEC3(signer crypto.Signer, algorithm uint8, keyTag uint16, si
 4. ゾーンアペックスに対する NSEC3PARAM レコード（TTL はゾーンの DefaultTTL）
 5. NSEC3PARAM レコードに対する RRSIG レコード
 
-NSEC3 レコードの Next Hashed Owner Name は、SHA-1 ハッシュ後の値を canonical 順でソートした際の次のオーナー名を指し、最後のオーナー名の場合は最初のオーナー名に戻る（輪郭を閉じる）。
+NSEC3 レコード（およびその RRSIG）のオーナー名は、平文のオーナー名ではなく、
+そのハッシュ値を base32hex（小文字・パディングなし）で符号化したラベルにゾーン名を付けた
+ハッシュ名です（RFC 5155 §7.1）。RRSIG の署名対象もこのハッシュ名で計算されます。
+
+NSEC3 レコードの Next Hashed Owner Name（RDATA）は、SHA-1 ハッシュ後の値を canonical 順で
+ソートした際の次のオーナー名の**生ハッシュ値**を指し（base32hex 符号化しない。RFC 5155 §3.2.1）、
+最後のオーナー名の場合は最初のオーナー名に戻る（輪郭を閉じる）。
 
 ### 使用例
 
@@ -322,8 +328,9 @@ func main() {
 | `signer` が nil | `signer is nil` |
 | 非対応 DNSSEC アルゴリズム | `unsupported DNSSEC algorithm N for NSEC3 zone signing` |
 | 非対応 NSEC3 ハッシュアルゴリズム | `unsupported NSEC3 hash algorithm N` |
-| iterations が 0 | `NSEC3 iterations must be non-zero` |
 | 署名失敗 | `cannot sign RRSet ...: <原因>` または `cannot sign NSEC3 for ...: <原因>` または `cannot sign NSEC3PARAM: <原因>` |
+
+> `iterations == 0` はエラーではなく正常値として受理されます（RFC 9276 推奨）。
 
 ### NSEC3 ハッシュ
 

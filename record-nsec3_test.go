@@ -7,17 +7,17 @@ import (
 )
 
 func TestParseRecordNSEC3(t *testing.T) {
-	// Salt = 0x1122, Next Hashed Name = 0x334455 (label length 3 + 3 bytes)
+	// Salt = 0x1122, Next Hashed Name = 0x334455 (Hash Length 3 + 3 raw bytes)
 	// Hash Alg = 1 (SHA-1), Flags = 0, Iterations = 10, Salt Length = 2
-	// Hash Length = 3, Type Bitmap: window 0, length 1, bitmap 0x60 (A + NS)
+	// Type Bitmap: window 0, length 1, bitmap 0x60 (A + NS)
 	base := []byte{
 		0x01,       // hash algorithm: SHA-1
 		0x00,       // flags
 		0x00, 0x0a, // iterations: 10
 		0x02,       // salt length: 2
 		0x11, 0x22, // salt
-		0x03,                   // hash length: 3
-		0x03, 0x33, 0x44, 0x55, // next hashed name: label length 3 + 3 bytes
+		0x03,             // hash length: 3
+		0x33, 0x44, 0x55, // next hashed name: 3 raw bytes
 		0x00, 0x01, 0x60, // type bitmap: window 0, length 1, A + NS
 	}
 
@@ -50,9 +50,7 @@ func TestParseRecordNSEC3(t *testing.T) {
 			input: append(
 				[]byte{0x01, 0x01, 0x00, 0x05}, // hash alg SHA-1, flag opt-out, iterations 5
 				0x00,                           // salt length 0
-				0x00,                           // hash length 0
-				// next hashed name: label length 0 + 0 bytes
-				0x00,
+				0x00,                           // hash length 0 (no next hashed name)
 				// no type bit maps
 			),
 			begin: 0,
@@ -64,7 +62,7 @@ func TestParseRecordNSEC3(t *testing.T) {
 				NextHashedName: []byte{},
 				Types:          []ResourceType{},
 			},
-			wantPos: 7,
+			wantPos: 6,
 			wantErr: false,
 		},
 		{
@@ -73,8 +71,8 @@ func TestParseRecordNSEC3(t *testing.T) {
 				[]byte{0x01, 0x00, 0x00, 0x64}, // hash alg SHA-1, flags 0, iterations 100
 				0x04,                           // salt length 4
 				0xaa, 0xbb, 0xcc, 0xdd,         // salt
-				0x02,             // hash length 2
-				0x02, 0x12, 0x34, // next hashed name: label length 2 + 2 bytes
+				0x02,       // hash length 2
+				0x12, 0x34, // next hashed name: 2 raw bytes
 				0x00, 0x01, 0x40, // type bitmap: window 0, length 1, type A
 			),
 			begin: 0,
@@ -86,7 +84,7 @@ func TestParseRecordNSEC3(t *testing.T) {
 				NextHashedName: []byte{0x12, 0x34},
 				Types:          []ResourceType{TYPE_A},
 			},
-			wantPos: 16,
+			wantPos: 15,
 			wantErr: false,
 		},
 		{
@@ -126,17 +124,10 @@ func TestParseRecordNSEC3(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "hash length label mismatch",
-			input:   []byte{0x01, 0x00, 0x00, 0x0a, 0x00, 0x03, 0x02, 0x12, 0x34},
-			begin:   0,
-			want:    RecordNSEC3{},
-			wantErr: true,
-		},
-		{
 			name:    "next hashed name extends beyond record",
-			input:   []byte{0x01, 0x00, 0x00, 0x0a, 0x00, 0x03, 0x03, 0x12},
+			input:   []byte{0x01, 0x00, 0x00, 0x0a, 0x00, 0x03, 0x12},
 			begin:   0,
-			end:     9,
+			end:     7,
 			want:    RecordNSEC3{},
 			wantErr: true,
 		},
@@ -316,8 +307,8 @@ func TestRecordNSEC3CanonicalWireFormat(t *testing.T) {
 		0x00, 0x0a, // iterations: 10
 		0x02,       // salt length
 		0x11, 0x22, // salt
-		0x03,                   // hash length
-		0x03, 0x33, 0x44, 0x55, // label length 3 + 3 bytes
+		0x03,             // hash length
+		0x33, 0x44, 0x55, // next hashed name: 3 raw bytes
 		0x00, 0x01, 0x60, // type bitmap: window 0, length 1, A + NS
 	}
 
@@ -366,7 +357,7 @@ func TestRecordNSEC3AppendWireFormat(t *testing.T) {
 
 	want := []byte{
 		0x01, 0x00, 0x00, 0x0a, 0x02, 0x11, 0x22,
-		0x03, 0x03, 0x33, 0x44, 0x55,
+		0x03, 0x33, 0x44, 0x55,
 		0x00, 0x01, 0x60,
 	}
 	if size != uint32(len(want)) {
