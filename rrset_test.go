@@ -7,10 +7,8 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
-	"encoding/asn1"
-	"math/big"
 	"testing"
+	"time"
 )
 
 // buildTestRRSet returns a sample RRSet with two A records for example.com.
@@ -124,10 +122,16 @@ func TestRRSetCanonicalWireFormat(t *testing.T) {
 			t.Errorf("CanonicalWireFormat() prefix = %x, want %x", wire[:len(wantPrefix)], wantPrefix)
 		}
 
-		// TTL should be 0 in canonical form.
-		// After name (17 bytes) + class (2) + type (2) = 21 bytes, TTL follows.
-		if wire[21] != 0 || wire[22] != 0 || wire[23] != 0 || wire[24] != 0 {
-			t.Errorf("CanonicalWireFormat() TTL bytes = %x %x %x %x, want 00 00 00 00", wire[21], wire[22], wire[23], wire[24])
+		// After name (17 bytes) + type (2) + class (2) = 21 bytes, the TTL
+		// follows (RFC 4034 Section 6.2 order: NAME | TYPE | CLASS | TTL).
+		// buildTestRRSet uses TTL 3600 = 0x00000e10.
+		if wire[21] != 0x00 || wire[22] != 0x00 || wire[23] != 0x0e || wire[24] != 0x10 {
+			t.Errorf("CanonicalWireFormat() TTL bytes = %02x %02x %02x %02x, want 00 00 0e 10", wire[21], wire[22], wire[23], wire[24])
+		}
+		// TTL (4) + RDLENGTH (2) = 6 bytes, then RDATA.  RDLENGTH of an A
+		// record is 4.
+		if wire[25] != 0x00 || wire[26] != 0x04 {
+			t.Errorf("CanonicalWireFormat() RDLENGTH bytes = %02x %02x, want 00 04", wire[25], wire[26])
 		}
 	})
 
@@ -141,9 +145,10 @@ func TestRRSetCanonicalWireFormat(t *testing.T) {
 
 		wire := rs.CanonicalWireFormat()
 		// First record's RDATA should be 192.0.2.1 (sorted), not 192.0.2.2.
-		// After name (13 bytes for example.com.) + class(2) + type(2) + ttl(4) = 21 bytes, RDATA follows.
-		if wire[21] != 192 || wire[22] != 0 || wire[23] != 2 || wire[24] != 1 {
-			t.Errorf("first RDATA = %x, want c0 00 02 01 (sorted)", wire[21:25])
+		// After name (13 bytes for example.com.) + type(2) + class(2) + ttl(4)
+		// + rdlength(2) = 23 bytes, RDATA follows.
+		if wire[23] != 192 || wire[24] != 0 || wire[25] != 2 || wire[26] != 1 {
+			t.Errorf("first RDATA = %x, want c0 00 02 01 (sorted)", wire[23:27])
 		}
 	})
 
@@ -269,11 +274,10 @@ func TestSignRRSetRSA(t *testing.T) {
 		t.Errorf("Signature is empty")
 	}
 
-	// Verify the signature using the public key.
-	pub := &privateKey.PublicKey
-	hash := sha256.Sum256(rs.CanonicalWireFormat())
-	if err := rsa.VerifyPKCS1v15(pub, crypto.SHA256, hash[:], rrsig.Signature); err != nil {
-		t.Errorf("rsa.VerifyPKCS1v15() error = %v", err)
+	// Verify the signature through the library's own verifier so the test
+	// covers the RFC 4034 Section 3.1.8.1 signed data (RRSIG RDATA + RRset).
+	if err := VerifyRRSet(&rs, rrsig, &privateKey.PublicKey, time.Time{}); err != nil {
+		t.Errorf("VerifyRRSet() error = %v", err)
 	}
 }
 
@@ -302,16 +306,9 @@ func TestSignRRSetECDSA(t *testing.T) {
 		t.Errorf("Signature is empty")
 	}
 
-	// Verify using ECDSA.  ECDSA signatures are DER-encoded, so parse r/s first.
-	hash := sha256.Sum256(rs.CanonicalWireFormat())
-	var sig struct {
-		R, S *big.Int
-	}
-	if _, err := asn1.Unmarshal(rrsig.Signature, &sig); err != nil {
-		t.Fatalf("asn1.Unmarshal() error = %v", err)
-	}
-	if !ecdsa.Verify(&privateKey.PublicKey, hash[:], sig.R, sig.S) {
-		t.Errorf("ecdsa.Verify() returned false")
+	// Verify through the library's own verifier (RFC 4034 Section 3.1.8.1).
+	if err := VerifyRRSet(&rs, rrsig, &privateKey.PublicKey, time.Time{}); err != nil {
+		t.Errorf("VerifyRRSet() error = %v", err)
 	}
 }
 

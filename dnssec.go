@@ -531,16 +531,6 @@ func SignRRSet(rs *RRSet, signer crypto.Signer, algorithm uint8, keyTag uint16, 
 		return nil, fmt.Errorf("signer is nil")
 	}
 
-	signData, opts, err := dnssecSignData(rs, algorithm)
-	if err != nil {
-		return nil, err
-	}
-
-	signature, err := signer.Sign(rand.Reader, signData, opts)
-	if err != nil {
-		return nil, fmt.Errorf("cannot sign RRSet: %w", err)
-	}
-
 	labels := uint8(labelCount(rs.Name))
 	if isWildcardDomainName(rs.Name) {
 		// The leftmost wildcard label is part of the owner name in the zone
@@ -548,6 +538,10 @@ func SignRRSet(rs *RRSet, signer crypto.Signer, algorithm uint8, keyTag uint16, 
 		labels--
 	}
 
+	// Build the RRSIG with an empty signature first: the data signed is the
+	// RRSIG RDATA (without the signature) followed by the canonical RRset
+	// (RFC 4034 Section 3.1.8.1), so the RRSIG fields are needed before the
+	// signature is computed.
 	rrsig := NewRecordRRSIG(
 		uint16(rs.Type),
 		algorithm,
@@ -557,25 +551,57 @@ func SignRRSet(rs *RRSet, signer crypto.Signer, algorithm uint8, keyTag uint16, 
 		inception,
 		keyTag,
 		signerName,
-		signature,
+		nil,
 	)
+
+	signData, opts, err := dnssecSignData(&rrsig, rs, algorithm)
+	if err != nil {
+		return nil, err
+	}
+	signature, err := signer.Sign(rand.Reader, signData, opts)
+	if err != nil {
+		return nil, fmt.Errorf("cannot sign RRSet: %w", err)
+	}
+	rrsig.Signature = signature
 	return &rrsig, nil
+}
+
+// appendRRSIGRDataForSigning appends the RRSIG RDATA fields that precede the
+// RRset in the signed data (RFC 4034 Section 3.1.8.1): every RDATA field of
+// the RRSIG except the signature itself, with the signer's name in canonical
+// (uncompressed, lower-case) form.
+func appendRRSIGRDataForSigning(w *WireFormat, rrsig *RecordRRSIG) {
+	w.AppendUInt16(rrsig.TypeCovered)
+	w.AppendUInt8(rrsig.Algorithm)
+	w.AppendUInt8(rrsig.Labels)
+	w.AppendUInt32(rrsig.OrigTTL)
+	w.AppendUInt32(rrsig.Expiration)
+	w.AppendUInt32(rrsig.Inception)
+	w.AppendUInt16(rrsig.KeyTag)
+	w.AppendCanonicalDomainName(rrsig.SignersName)
 }
 
 // dnssecSignData returns the data that is signed for the given algorithm and
 // the crypto.SignerOpts to pass to crypto.Signer.Sign.  The signed data is
-// the canonical wire format of the RRSet (RFC 4034 Section 6.2), hashed with
-// the algorithm's hash function when the algorithm pre-hashes (RFC 4034
-// Section 5.1.1).  For algorithms which do not pre-hash (for example
-// Ed25519) the canonical wire format itself is returned and opts is
-// crypto.Hash(0), which crypto/ed25519 requires in place of nil.
-func dnssecSignData(rs *RRSet, algorithm uint8) (signData []byte, opts crypto.SignerOpts, err error) {
+// the RRSIG RDATA without its signature, followed by the canonical form of
+// the RRset (RFC 4034 Section 3.1.8.1): each RR as NAME | TYPE | CLASS |
+// Original TTL | RDLENGTH | RDATA (Section 6.2), the records in canonical
+// RDATA order (Section 6.3).  It is hashed with the algorithm's hash function
+// when the algorithm pre-hashes (RFC 4034 Section 5.1.1); for algorithms
+// which do not pre-hash (for example Ed25519) the data itself is returned and
+// opts is crypto.Hash(0), which crypto/ed25519 requires in place of nil.
+func dnssecSignData(rrsig *RecordRRSIG, rs *RRSet, algorithm uint8) (signData []byte, opts crypto.SignerOpts, err error) {
 	hash, ok := dnssecAlgorithmHash(algorithm)
 	if !ok {
 		return nil, nil, fmt.Errorf("unsupported DNSSEC algorithm %d", algorithm)
 	}
 
-	data := rs.CanonicalWireFormat()
+	w := new(WireFormat)
+	appendRRSIGRDataForSigning(w, rrsig)
+	// The RR's TTL is replaced by the RRSIG's Original TTL in the canonical
+	// form (RFC 4034 Section 6.2), independent of the RRset's current TTL.
+	rs.appendCanonicalRecords(w, rrsig.OrigTTL)
+	data := []byte(*w)
 
 	if hash != 0 {
 		opts = hash
@@ -660,13 +686,15 @@ func wildcardExpandedName(fqdn DomainName, rrsigLabels uint8) (DomainName, error
 // VerifyRRSet verifies that rrsig is a valid signature over rs produced by
 // the private key corresponding to pubkey (RFC 4034 Section 3.1).
 //
-// The signed data is reconstructed exactly as SignRRSet produces it: the
-// canonical wire format of the RRSet (RFC 4034 Section 6.2), hashed with the
-// hash function of the RRSIG's algorithm.  Note that, like SignRRSet, this
-// implementation signs the canonical RRSet only; it does not prepend the
-// RRSIG RDATA as RFC 4034 Section 3.1.8.1 describes, and the TTL field is
-// fixed to zero in the canonical wire format, so the RRSIG's Original TTL
-// field and the RRSet's TTL are not covered by the signature.
+// The signed data is reconstructed exactly as SignRRSet produces it, per
+// RFC 4034 Section 3.1.8.1: the RRSIG RDATA without its signature, followed
+// by the RRset in canonical form (each RR as NAME | TYPE | CLASS | Original
+// TTL | RDLENGTH | RDATA, RFC 4034 Section 6.2, in canonical RDATA order,
+// Section 6.3), hashed with the hash function of the RRSIG's algorithm.  The
+// RR's TTL in the canonical form is the RRSIG's Original TTL, so a signature
+// verifies regardless of the RRset's current TTL.  Because the signed data
+// is the one RFC 4034 defines, signatures this package produces verify with
+// other validators (for example delv and BIND) and vice versa.
 //
 // In addition to the cryptographic check, VerifyRRSet enforces the
 // consistency requirements of RFC 4034 Section 3.1.8.1: the Type Covered
@@ -749,7 +777,7 @@ func VerifyRRSet(rs *RRSet, rrsig *RecordRRSIG, pubkey crypto.PublicKey, now tim
 		}
 	}
 
-	signData, _, err := dnssecSignData(signed, rrsig.Algorithm)
+	signData, _, err := dnssecSignData(rrsig, signed, rrsig.Algorithm)
 	if err != nil {
 		return err
 	}

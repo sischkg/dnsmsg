@@ -1,14 +1,10 @@
 package dnsmsg
 
 import (
-	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
-	"encoding/asn1"
-	"math/big"
 	"testing"
 	"time"
 )
@@ -105,9 +101,8 @@ func TestZoneSignRSA(t *testing.T) {
 			t.Fatalf("cannot find RRSet for RRSIG %s covered=%s", rr.Name, ResourceType(rrsig.TypeCovered))
 		}
 
-		hash := sha256.Sum256(rs.CanonicalWireFormat())
-		if err := rsa.VerifyPKCS1v15(pub, crypto.SHA256, hash[:], rrsig.Signature); err != nil {
-			t.Errorf("rsa.VerifyPKCS1v15() for %s error = %v", rr.Name, err)
+		if err := VerifyRRSet(rs, &rrsig, pub, time.Time{}); err != nil {
+			t.Errorf("VerifyRRSet() for %s error = %v", rr.Name, err)
 		}
 	}
 
@@ -194,15 +189,8 @@ func TestZoneSignECDSA(t *testing.T) {
 			t.Fatalf("cannot find RRSet for RRSIG %s covered=%s", rr.Name, ResourceType(rrsig.TypeCovered))
 		}
 
-		hash := sha256.Sum256(rs.CanonicalWireFormat())
-		var sig struct {
-			R, S *big.Int
-		}
-		if _, err := asn1.Unmarshal(rrsig.Signature, &sig); err != nil {
-			t.Fatalf("asn1.Unmarshal() error = %v", err)
-		}
-		if !ecdsa.Verify(pub, hash[:], sig.R, sig.S) {
-			t.Errorf("ecdsa.Verify() for %s returned false", rr.Name)
+		if err := VerifyRRSet(rs, &rrsig, pub, time.Time{}); err != nil {
+			t.Errorf("VerifyRRSet() for %s error = %v", rr.Name, err)
 		}
 	}
 }

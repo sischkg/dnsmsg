@@ -41,18 +41,23 @@ RRSIG の署名検証をサポートします。ワイルドカードのドメ�
 
 ## 正規ワイヤフォーマット
 
-`CanonicalWireFormat` は各レコードを以下の順序でシリアライズします：
+`CanonicalWireFormat` は各レコードを RFC 4034 Section 6.2 の正規 RR 形式で、以下の順序で
+シリアライズします：
 
 1. オーナー名（canonical 形式：圧縮なし・小文字ドメイン名）
-2. クラス（2 オクテット）
-3. タイプ（2 オクテット）
-4. TTL（4 オクテット、正規形では常に 0）
-5. RDATA（正規形）
+2. タイプ（2 オクテット）
+3. クラス（2 オクテット）
+4. TTL（4 オクテット）
+5. RDLENGTH（2 オクテット）
+6. RDATA（正規形）
 
 同一 RRSet 内の複数レコードは、RDATA のバイト列の辞書順（canonical order）でソートされます
-（RFC 4034 Section 6.2）。
+（RFC 4034 Section 6.3）。`CanonicalWireFormat` は RRSet の `TTL` をそのまま用います。
 
-TTL は正規形では 0 に固定されるため、署名対象データから TTL の差異が除外されます。
+> **注**: 署名（`SignRRSet` / `VerifyRRSet`）では、TTL に RRSIG の Original TTL が
+> 用いられ、さらに RRSIG RDATA（署名を除く）が先頭に付加されます（下記「DNSSEC 署名」）。
+> 以前のバージョンは正規形で TYPE/CLASS の順序が逆・RDLENGTH 欠落・TTL 0 固定・RRSIG RDATA 未付加
+> だったため、他の検証器（delv / BIND 等）と相互運用できませんでした。現在は RFC 4034 §3.1.8.1 準拠です。
 
 ## DNSSEC 署名
 
@@ -100,7 +105,11 @@ RRSet を秘密鍵で署名し、RRSIG レコードを生成します。
 戻り値の `*RecordRRSIG` には、`TypeCovered`（`rs.Type`）、`Algorithm`、`Labels`（`rs.Name` のラベル数）、
 `OrigTTL`（`rs.TTL`）、`KeyTag`、`SignerName`、`Inception`、`Expiration`、`Signature` が設定されます。
 
-署名データは `rs.CanonicalWireFormat()`（正規ワイヤフォーマット）に対して計算されます。
+署名データは RFC 4034 §3.1.8.1 に従い、**RRSIG RDATA（署名フィールドを除く）** に続けて
+RRSet の正規形（各 RR は NAME | TYPE | CLASS | Original TTL | RDLENGTH | RDATA、
+canonical RDATA 順）を連結したものに対して計算されます。正規形の TTL には RRSIG の
+Original TTL が用いられるため、RRSet の現在の TTL とは独立です。これにより、生成した署名は
+delv / BIND など他の検証器でも検証でき、逆もまた同様です。
 
 ### 署名鍵とキータグの準備
 
@@ -322,7 +331,7 @@ if err != nil {
 ## 補足
 
 - `SignRRSet` は `crypto.Signer` を受け取るため、`crypto/rsa` や `crypto/ecdsa` の秘密鍵をそのまま渡せます。
-- `crypto/rsa` や `crypto/ecdsa` の `Sign` は `crypto.SHA256` などの `crypto.SignerOpts` を受け取るとデータを「すでにハッシュ済み」とみなすため、`SignRRSet` の内部で RRSet の正規ワイヤフォーマットをハッシュしてから署名します。呼び出し側は生の `[]byte` データを渡す必要はありません。
+- `crypto/rsa` や `crypto/ecdsa` の `Sign` は `crypto.SHA256` などの `crypto.SignerOpts` を受け取るとデータを「すでにハッシュ済み」とみなすため、`SignRRSet` の内部で署名データ（RRSIG RDATA + 正規 RRSet、RFC 4034 §3.1.8.1）をハッシュしてから署名します。呼び出し側は生の `[]byte` データを渡す必要はありません。
 - Ed25519（アルゴリズム 15）はハッシュを指定しないアルゴリズムで、生データに対して署名されます。
 - 鍵ファイルの読み込み（`.key` / `.private`）、`NewDNSSECSigner` による `crypto.Signer` への変換、
   DNSKEY キータグの計算については [dnssec.md](dnssec.md) を参照してください。

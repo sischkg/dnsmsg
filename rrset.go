@@ -139,9 +139,9 @@ func (rs RRSet) sortedRData() []RDATA {
 }
 
 // CanonicalWireFormat は RFC 4034 Section 6.2 に従った正規ワイヤフォーマットを返します。
-// 各レコードは所有者名（canonical、圧縮なし・小文字ドメイン名）、クラス、タイプ、
-// TTL=0、RDATA（正規形）でシリアライズされ、RDATA のバイト列の辞書順でソートされます。
-// TTL は 0 に固定されます。
+// 各レコードは所有者名（canonical、圧縮なし・小文字ドメイン名）、TYPE、CLASS、
+// TTL、RDLENGTH、RDATA（正規形）の順でシリアライズされ、RDATA のバイト列の
+// 辞書順でソートされます（RFC 4034 Section 6.3）。TTL には RRSet の TTL を用います。
 func (rs RRSet) CanonicalWireFormat() []byte {
 	w := new(WireFormat)
 	rs.AppendCanonicalWireFormat(w)
@@ -151,13 +151,23 @@ func (rs RRSet) CanonicalWireFormat() []byte {
 // AppendCanonicalWireFormat は正規ワイヤフォーマットを w に追記し、
 // 書き込んだバイト数を返します。
 func (rs RRSet) AppendCanonicalWireFormat(w *WireFormat) uint32 {
+	return rs.appendCanonicalRecords(w, rs.TTL)
+}
+
+// appendCanonicalRecords は RRSet の各レコードを RFC 4034 Section 6.2 の正規 RR
+// 形式（NAME | TYPE | CLASS | TTL | RDLENGTH | RDATA）で w に追記します。TTL は
+// 引数で与え（署名時は RRSIG の Original TTL を渡す）、RDATA はバイト列の辞書順で
+// ソートされます（Section 6.3）。
+func (rs RRSet) appendCanonicalRecords(w *WireFormat, ttl uint32) uint32 {
 	var size uint32 = 0
 	for _, rdata := range rs.sortedRData() {
+		rd := rdata.CanonicalWireFormat()
 		size += w.AppendCanonicalDomainName(rs.Name)
-		size += w.AppendUInt16(uint16(rs.Class))
 		size += w.AppendUInt16(uint16(rs.Type))
-		size += w.AppendUInt32(0) // canonical form では TTL は 0
-		size += rdata.AppendCanonicalWireFormat(w)
+		size += w.AppendUInt16(uint16(rs.Class))
+		size += w.AppendUInt32(ttl)
+		size += w.AppendUInt16(uint16(len(rd)))
+		size += w.AppendBytes(rd)
 	}
 	return size
 }

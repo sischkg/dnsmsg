@@ -36,7 +36,7 @@ func ResourceRecordsToZone(origin DomainName, defaultTTL uint32, records []Resou
 
 `CanonicalWireFormat` は各 RRSet を RFC 4034 Section 6.2 に従って正規化し、RRSet 自体をオーナー名とタイプの順でソートして出力します。オーナー名の順序は RFC 4034 Section 6.1 の canonical DNS name order（右端のラベルから比較する順序）で、`DomainName.CompareCanonicalOrder()` がその順序を実装しています。ラベル数が少ない名前ほど先になるため、ゾーンの Origin が常に最初の RRSet になります。これはゾーン転送（AXFR）の形式に準拠しています。
 
-各 RRSet 内では、TTL は 0 に固定され、RDATA は canonical order でソートされます（`RRSet.CanonicalWireFormat()` を参照）。
+各 RRSet 内では、各 RR が NAME | TYPE | CLASS | TTL | RDLENGTH | RDATA の順で出力され、RDATA は canonical order でソートされます（`RRSet.CanonicalWireFormat()` を参照）。TTL は RRSet の TTL を用います（署名時は `SignRRSet` が RRSIG の Original TTL を用います）。
 
 ## 使用例
 
