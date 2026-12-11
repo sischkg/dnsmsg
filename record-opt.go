@@ -14,19 +14,25 @@ import (
 // in the additional section per RFC 6891.
 //
 // Version is the EDNS version and Flags is the 16-bit flags field (bit
-// 0x8000 is the DNSSEC OK bit, the remaining bits are Z).  Neither is part
-// of the RDATA on the wire: RFC 6891 Section 6.1.3 packs the version and
-// the flags, together with the extended RCODE, into the record's TTL field,
-// and the record's CLASS field carries the requestor's UDP payload size
-// (Section 6.1.1).  AppendResourceRecord and ParseResourceRecord translate
-// between those wire fields and this struct, so an OPT record in this
-// package always has Class CLASS_IN and its TTL set to the UDP payload
-// size.  The RDATA of an OPT record holds only the EDNS options, which may
-// be none at all.
+// 0x8000 is the DNSSEC OK bit, the remaining bits are Z).  ExtendedRCODE is
+// the upper eight bits of the twelve-bit extended RCODE (RFC 6891
+// Section 6.1.3); the lower four bits live in the message header's RCODE
+// field, so the full response code is Message.RCODE | ExtendedRCODE<<4.  A
+// response code of 15 or less (ExtendedRCODE 0) is held entirely in the
+// header, and a code such as BADVERS (16) sets ExtendedRCODE to 1.  None of
+// the three is part of the RDATA on the wire: RFC 6891 Section 6.1.3 packs
+// the version and the flags, together with the extended RCODE, into the
+// record's TTL field, and the record's CLASS field carries the requestor's
+// UDP payload size (Section 6.1.1).  AppendResourceRecord and
+// ParseResourceRecord translate between those wire fields and this struct,
+// so an OPT record in this package always has Class CLASS_IN and its TTL set
+// to the UDP payload size.  The RDATA of an OPT record holds only the EDNS
+// options, which may be none at all.
 type RecordOPT struct {
-	Version uint8
-	Flags   uint16
-	Options []EDNSOption
+	ExtendedRCODE uint8
+	Version       uint8
+	Flags         uint16
+	Options       []EDNSOption
 }
 
 // EDNSOption is a single EDNS(0) option (RFC 6891 Section 6.1.4).
@@ -274,11 +280,12 @@ func (r RecordOPT) CanonicalWireFormat() []byte {
 //	byte 1:       EDNS version
 //	byte 2-3:     flags (DO bit and Z)
 //
-// This package writes an extended RCODE of zero: Message.RCODE is eight
-// bits wide and cannot express the full twelve-bit response code, so a
-// response code such as BADVERS (16) is not representable.
+// ExtendedRCODE supplies byte 0, the upper eight bits of the twelve-bit
+// response code (the lower four bits are the header RCODE).  It is zero for
+// a response code of 15 or less, which keeps the TTL field byte-for-byte as
+// earlier versions of this package wrote it.
 func (r RecordOPT) packedTTL() uint32 {
-	return uint32(r.Version)<<16 | uint32(r.Flags)
+	return uint32(r.ExtendedRCODE)<<24 | uint32(r.Version)<<16 | uint32(r.Flags)
 }
 
 // AppendWireFormat writes the RDATA of an OPT record, which per RFC 6891
@@ -303,18 +310,25 @@ func (r RecordOPT) AppendCanonicalWireFormat(w *WireFormat) uint32 {
 // MarshalJSON encodes the record as a JSON object.  Each EDNS option is
 // encoded via the concrete option type's own MarshalJSON.
 func (r RecordOPT) MarshalJSON() ([]byte, error) {
-	return json.Marshal(map[string]any{
+	m := map[string]any{
 		"Version": r.Version,
 		"Flags":   r.Flags,
 		"Options": r.Options,
-	})
+	}
+	// Emit ExtendedRCODE only when it is set, so the JSON of an OPT record
+	// with a response code of 15 or less is unchanged from earlier versions.
+	if r.ExtendedRCODE != 0 {
+		m["ExtendedRCODE"] = r.ExtendedRCODE
+	}
+	return json.Marshal(m)
 }
 
 func (r *RecordOPT) UnmarshalJSON(data []byte) error {
 	var fields struct {
-		Version uint8             `json:"Version"`
-		Flags   uint16            `json:"Flags"`
-		Options []json.RawMessage `json:"Options"`
+		ExtendedRCODE uint8             `json:"ExtendedRCODE"`
+		Version       uint8             `json:"Version"`
+		Flags         uint16            `json:"Flags"`
+		Options       []json.RawMessage `json:"Options"`
 	}
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return fmt.Errorf("cannot parse OPT record: %w", err)
@@ -330,6 +344,7 @@ func (r *RecordOPT) UnmarshalJSON(data []byte) error {
 			options = append(options, opt)
 		}
 	}
+	r.ExtendedRCODE = fields.ExtendedRCODE
 	r.Version = fields.Version
 	r.Flags = fields.Flags
 	r.Options = options

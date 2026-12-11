@@ -31,7 +31,7 @@ import (
 func main() {
 	var query dnsmsg.Message
 	query.QR = dnsmsg.QRQuery
-	query.OPCODE = dnsmsg.QpcodeQuery
+	query.OPCODE = dnsmsg.OpcodeQuery
 	query.RD = 1 // 再帰的問い合わせ
 
 	if err := query.SetQuery("www.example.com.", dnsmsg.CLASS_IN, dnsmsg.TYPE_A); err != nil {

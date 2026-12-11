@@ -31,15 +31,20 @@ Go の値としての `RecordOPT` は RFC のwire 表現をそのまま写すの
 |--------------------------------|-----------------|
 | `rr.Class`（常に `CLASS_IN`）   | 書き出し時は TTL へ、受信時は CLASS から復元 |
 | `rr.TTL`（拡張 UDP ペイロードサイズ） | CLASS |
+| `opt.ExtendedRCODE`            | TTL byte 0（`(TTL >> 24) & 0xff`、12 bit RCODE の上位 8 bit） |
 | `opt.Version`                  | TTL byte 1（`(TTL >> 16) & 0xff`） |
 | `opt.Flags`                    | TTL byte 2-3（`TTL & 0xffff`、DO bit は `0x8000`） |
 | `opt.Options`                  | RDATA の OPTION-CODE / OPTION-LENGTH / OPTION-DATA |
 
-`RecordOPT` には EXTENDED-RCODE を保持する場所がありません。TTL の最上位バイトは
-`ParseResourceRecord` によって `rr.TTL`（ペイロードサイズ）へ置き換えられるため、
-**拡張 RCODE は破棄されます**（RFC 6891 では RCODE 16 = BADVERS のように、
-上位 8 bit は OPT レコードの TTL に載ります）。
-`Message.RCODE` は 8 bit なので 12 bit の RCODE は表現できません。
+`opt.ExtendedRCODE` は TTL の最上位バイト、すなわち 12 bit に拡張された RCODE
+（RFC 6891 Section 6.1.3）の**上位 8 bit** を保持します。下位 4 bit は
+`Message.RCODE` に載るので、完全な応答コードは
+`Message.RCODE | ExtendedRCODE<<4` です。たとえば RCODE 16 = BADVERS は
+下位 4 bit = 0・上位 8 bit = 1 なので `ExtendedRCODE == 1` になります。
+応答コードが 15 以下のときは `ExtendedRCODE == 0` で、TTL フィールドのバイト列は
+拡張 RCODE を持たない従来の OPT と同一です（後方互換）。
+12 bit RCODE の合成・分解は `Message.SetExtendedRCODE` / `Message.ExtendedRCODE`
+を使うのが簡単です（後述）。
 
 ## 主要な API
 
@@ -52,6 +57,34 @@ Go の値としての `RecordOPT` は RFC のwire 表現をそのまま写すの
 | `NewEDNSOptionNSID(nsid string) (EDNSOptionNSID, error)` | NSID オプション（RFC 7873）。ID は 1〜255 文字の可印 ASCII |
 | `NewEDNSOptionEDE(errorCode uint16, extraText string) EDNSOptionEDE` | EDE オプション（RFC 8914）。エラーは返さない |
 | `RegisterEDNSOptionParser(code uint16, p func(data []byte) EDNSOption)` | オプションコード用のパーサを登録。登録済みのコードの上書きになる |
+| `Message.SetExtendedRCODE(code uint16) error` | 12 bit の拡張 RCODE を設定。下位 4 bit を `Message.RCODE` へ、上位 8 bit を OPT レコードの `ExtendedRCODE` へ振り分ける（後述） |
+| `Message.ExtendedRCODE() uint16` | ヘッダ RCODE と OPT の `ExtendedRCODE` を合成した 12 bit の応答コードを返す |
+
+### 拡張 RCODE（BADVERS など 12 bit の応答コード）
+
+RCODE は EDNS(0) により 12 bit に拡張されます（RFC 6891 Section 6.1.3）。
+下位 4 bit はヘッダの `Message.RCODE`、上位 8 bit は OPT レコードの
+`RecordOPT.ExtendedRCODE` に載ります。`RecordOPT.ExtendedRCODE` を直接操作して
+`WriteWireFormat` / `ParseWireFormat` で往復できますが、2 つのフィールドへの
+振り分けは `Message` のヘルパで行うのが簡単です。
+
+```go
+var resp dnsmsg.Message
+resp.SetEDNS0(dnsmsg.EDNS0DefaultPayloadSize, 0) // 先に OPT レコードを用意する
+if err := resp.SetExtendedRCODE(dnsmsg.RCodeBadVers); err != nil {
+    // 上位 8 bit を載せる OPT レコードが無い場合はここでエラー
+}
+// resp.RCODE == 0、OPT の ExtendedRCODE == 1
+// resp.ExtendedRCODE() == 16（BADVERS）
+```
+
+`SetExtendedRCODE` の規則:
+
+- `code > 0xFFF`（12 bit を超える）はエラー。
+- `code` が 15 以下のときは上位 8 bit が 0 なので、OPT レコードの有無に関わらず
+  ヘッダ RCODE だけに書き込み、成功する。
+- `code` が 16 以上で OPT レコードが無いときは、上位 8 bit を載せる場所が無いため
+  エラーを返す（OPT を勝手に追加しない）。先に `SetEDNS0` を呼ぶこと。
 
 `RecordOPT.AppendWireFormat` / `RecordOPT.CanonicalWireFormat` は OPT の RDATA
 （EDNS オプション列）だけを返し、NAME/TYPE/CLASS/TTL/RDLENGTH は含みません。
@@ -81,7 +114,7 @@ VERSION+FLAGS が書かれます。
 var query dnsmsg.Message
 query.ID = 0xdead
 query.QR = dnsmsg.QRQuery
-query.OPCODE = dnsmsg.QpcodeQuery
+query.OPCODE = dnsmsg.OpcodeQuery
 query.RD = 1
 if err := query.SetQuery("www.example.com.", dnsmsg.CLASS_IN, dnsmsg.TYPE_A); err != nil {
     // handle error
@@ -295,7 +328,8 @@ for _, rr := range msg.AdditionalSection {
 - オプションの code(2)+length(2) ヘッダが 4 バイト未満で途切れている → エラー
 - 登録のないオプションコード → `EDNSOptionRaw` に格納（エラーにはしない）
 - EDE で data が 2 バイト未満 → `EDNSOptionRaw`（code 15）に格納（エラーにはしない）
-- TTL の最上位バイト（EXTENDED-RCODE）は復元されず破棄される
+- TTL の最上位バイト（EXTENDED-RCODE）は `opt.ExtendedRCODE` に復元される
+  （12 bit RCODE の上位 8 bit。`Message.ExtendedRCODE` で下位 4 bit と合成できる）
 
 ## クエリの送信（UDP / TCP）
 
@@ -367,6 +401,7 @@ reply, err := dnsmsg.SendQueryWithTimeout(query, "127.0.0.1", 53,
 | `rr.Class` | `CLASS_IN` (1) |
 | `rr.Name`  | root（空ラベル。`String()` では先頭が空になる） |
 | `rr.TTL`   | 対向が宣告した拡張 UDP ペイロードサイズ（例: `EDNS0DefaultPayloadSize` = `1232`） |
+| `opt.ExtendedRCODE` | EXTENDED-RCODE バイト（12 bit RCODE の上位 8 bit。通常応答では `0`） |
 | `opt.Version` | VERSION バイト（EDNS0 では `EDNS0Version` = `0`） |
 | `opt.Flags`   | FLAGS（DNSSEC ビットは `EDNS0FlagDO` = `0x8000`） |
 | `opt.Options` | オプションの列（wire 順、`[]EDNSOption`） |

@@ -351,6 +351,20 @@ func TestOPTRecord_WireFields(t *testing.T) {
 			},
 			want: "00 00 29 04 d0 00 01 00 00 00 00",
 		},
+		{
+			// BADVERS (RCODE 16): the upper eight bits of the response code
+			// are 1 and go in the TTL field's most significant byte, so the
+			// TTL reads 01 00 00 00 (extended RCODE 1, version 0, flags 0).
+			name: "BADVERS extended RCODE",
+			rr: ResourceRecord{
+				Name:  testDomainName(t, "."),
+				Class: CLASS_IN,
+				Type:  TYPE_OPT,
+				TTL:   1232,
+				RData: RecordOPT{ExtendedRCODE: 1},
+			},
+			want: "00 00 29 04 d0 01 00 00 00 00 00",
+		},
 	}
 
 	for _, tt := range tests {
@@ -393,6 +407,9 @@ func TestOPTRecord_WireFields(t *testing.T) {
 				t.Fatalf("RData is %T, want RecordOPT", got.RData)
 			}
 			wantOpt := tt.rr.RData.(RecordOPT)
+			if opt.ExtendedRCODE != wantOpt.ExtendedRCODE {
+				t.Errorf("parsed extended RCODE = %d, want %d", opt.ExtendedRCODE, wantOpt.ExtendedRCODE)
+			}
 			if opt.Version != wantOpt.Version {
 				t.Errorf("parsed version = %d, want %d", opt.Version, wantOpt.Version)
 			}
@@ -460,6 +477,58 @@ func TestRecordOPT_RoundTripsInResourceRecord(t *testing.T) {
 	}
 	if !reflect.DeepEqual(opt, rr.RData.(RecordOPT)) {
 		t.Errorf("round trip OPT = %v, want %v", opt, rr.RData)
+	}
+}
+
+// TestRecordOPT_ExtendedRCODERoundTrip covers requirement 1: a message with
+// an OPT record carrying the extended RCODE of BADVERS (16) must survive a
+// WireFormat round trip with the same extended RCODE, while an extended RCODE
+// of 0 keeps the TTL field byte-identical to what earlier versions wrote.
+func TestRecordOPT_ExtendedRCODERoundTrip(t *testing.T) {
+	tests := []struct {
+		name          string
+		extendedRCODE uint8
+	}{
+		{name: "no extended RCODE", extendedRCODE: 0},
+		{name: "BADVERS", extendedRCODE: 1},
+		{name: "full upper byte", extendedRCODE: 0xff},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rr := ResourceRecord{
+				Name:  testDomainName(t, "."),
+				Class: CLASS_IN,
+				Type:  TYPE_OPT,
+				TTL:   EDNS0DefaultPayloadSize,
+				RData: RecordOPT{
+					ExtendedRCODE: tt.extendedRCODE,
+					Version:       EDNS0Version,
+					Flags:         EDNS0FlagDO,
+				},
+			}
+
+			w := new(WireFormat)
+			AppendResourceRecord(w, rr, NewNameCompressionDB())
+
+			got, _, err := ParseResourceRecord(*w, 0)
+			if err != nil {
+				t.Fatalf("ParseResourceRecord() error = %v", err)
+			}
+			opt, ok := got.RData.(RecordOPT)
+			if !ok {
+				t.Fatalf("RData is %T, want RecordOPT", got.RData)
+			}
+			if opt.ExtendedRCODE != tt.extendedRCODE {
+				t.Errorf("extended RCODE = %d, want %d", opt.ExtendedRCODE, tt.extendedRCODE)
+			}
+			if got.TTL != EDNS0DefaultPayloadSize {
+				t.Errorf("TTL = %d, want %d (the UDP payload size)", got.TTL, EDNS0DefaultPayloadSize)
+			}
+			if !reflect.DeepEqual(opt, rr.RData.(RecordOPT)) {
+				t.Errorf("round trip OPT = %+v, want %+v", opt, rr.RData)
+			}
+		})
 	}
 }
 
