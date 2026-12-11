@@ -17,7 +17,7 @@ func queryFor(t *testing.T, name string) Message {
 	var q Message
 	q.ID = 0x1234
 	q.QR = QRQuery
-	q.OPCODE = QpcodeQuery
+	q.OPCODE = OpcodeQuery
 	q.RD = 1
 	if err := q.SetQuery(name, CLASS_IN, TYPE_A); err != nil {
 		t.Fatalf("queryFor(%q): SetQuery: %v", name, err)

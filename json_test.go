@@ -112,6 +112,11 @@ func TestRecordMarshalJSON(t *testing.T) {
 			want:  `{"Flags":32768,"Options":[{"Code":1},{"Code":3,"ID":"ednsx"},{"Code":15,"ErrorCode":6,"ExtraText":"bogus"},{"Code":8,"OptionData":"0000011801c63364"}],"Version":0}`,
 		},
 		{
+			name:  "OPT record with extended RCODE",
+			rdata: RecordOPT{ExtendedRCODE: 1, Flags: 0x8000},
+			want:  `{"ExtendedRCODE":1,"Flags":32768,"Options":null,"Version":0}`,
+		},
+		{
 			name:  "RRSIG record",
 			rdata: NewRecordRRSIG(1, 1, 1, 3600, 1457745740, 1457659200, 9526, testDomainName(t, "example.com"), []byte("key")),
 			want:  `{"Algorithm":1,"Expiration":1457745740,"Inception":1457659200,"KeyTag":9526,"Labels":1,"OrigTTL":3600,"Signature":"a2V5","SignersName":"example.com.","TypeCovered":"A"}`,
@@ -608,6 +613,11 @@ func TestRecordUnmarshalJSON(t *testing.T) {
 			name: "OPT record without options",
 			json: `{"Flags":32768,"Options":null,"Version":0}`,
 			want: NewRecordOPT(0, 0x8000),
+		},
+		{
+			name: "OPT record with extended RCODE",
+			json: `{"ExtendedRCODE":1,"Flags":32768,"Options":null,"Version":0}`,
+			want: RecordOPT{ExtendedRCODE: 1, Flags: 0x8000},
 		},
 	}
 

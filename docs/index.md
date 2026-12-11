@@ -120,7 +120,7 @@ func main() {
 	var query dnsmsg.Message
 	query.ID = 0x1234
 	query.QR = dnsmsg.QRQuery // QR ビット（0: クエリ）
-	query.OPCODE = dnsmsg.QpcodeQuery // OPCODE: standard query
+	query.OPCODE = dnsmsg.OpcodeQuery // OPCODE: standard query
 	query.RD = 1                    // Recursion Desired
 
 	// Question セクションを設定（QDCOUNT も 1 に）
@@ -241,7 +241,7 @@ for _, rr := range resp.AnswerSection {
 | `RDATA` | RDATA のインターフェース。`RecordA` などの各レコード型が実装する |
 | `Label` / `DomainName` | ドメイン名。ラベル（1〜63 バイト）の列 |
 | `NameCompressionDB` | 名前圧縮ポインタ管理 DB。シリアライズ時に `AppendDomainName` と連携する |
-| `RecordOPT` | EDNS(0) の OPT レコード。`Version` / `Flags` / `Options` |
+| `RecordOPT` | EDNS(0) の OPT レコード。`ExtendedRCODE` / `Version` / `Flags` / `Options` |
 | `EDNSOption` | EDNS option のインターフェース。DO / NSID / EDE / `EDNSOptionRaw` が実装する |
 | `QueryExchange` | 1 回の問い合わせの送受信。`Transport` / `Query` / `QueryWire` / `SentAt` / `Reply` / `ReplyWire` / `ReceivedAt`（`Exchange` が返す） |
 

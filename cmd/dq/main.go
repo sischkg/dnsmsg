@@ -234,7 +234,7 @@ func buildQuery(o *options, name string, id uint16) (dnsmsg.Message, error) {
 	var msg dnsmsg.Message
 	msg.ID = id
 	msg.QR = dnsmsg.QRQuery
-	msg.OPCODE = dnsmsg.QpcodeQuery
+	msg.OPCODE = dnsmsg.OpcodeQuery
 	if o.rd {
 		msg.RD = 1
 	}

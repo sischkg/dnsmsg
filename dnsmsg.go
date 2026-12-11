@@ -29,9 +29,17 @@ const (
 )
 
 const (
-	QpcodeQuery uint8 = iota
+	OpcodeQuery uint8 = iota
 	OpcodeIQuery
 	OpcodeStatus
+)
+
+// OPCODEs that fall outside the original three-value block above.  Values 3
+// and 6-15 are unassigned or reserved, so these carry explicit numbers
+// rather than continuing the iota block.
+const (
+	OpcodeNotify uint8 = 4 // NOTIFY (RFC 1996)
+	OpcodeUpdate uint8 = 5 // UPDATE (RFC 2136)
 )
 
 const (
@@ -41,7 +49,19 @@ const (
 	RCodeNameError
 	RCodeNotImplemented
 	RCodeRefused
+	RCodeYXDomain // a name exists when it should not (RFC 2136)
+	RCodeYXRRSet  // an RRset exists when it should not (RFC 2136)
+	RCodeNXRRSet  // an RRset that should exist does not (RFC 2136)
+	RCodeNotAuth  // server not authoritative / not authorized (RFC 2136, RFC 8945)
+	RCodeNotZone  // a name is not in the zone (RFC 2136)
 )
+
+// RCodeBadVers is the EDNS(0) BADVERS response code (RFC 6891 Section 9).
+// It is a twelve-bit extended RCODE: its low four bits go in the message
+// header's RCODE field and its upper eight bits in an OPT record's extended
+// RCODE byte, so it is set through Message.SetExtendedRCODE rather than by
+// assigning Message.RCODE.
+const RCodeBadVers uint16 = 16
 
 const (
 	DNSoverUDP = "udp"
@@ -506,9 +526,11 @@ func rrTTLField(rr ResourceRecord) uint32 {
 // payload size and the TTL field the extended RCODE, the version and the
 // flags (RFC 6891 Section 6.1.1 and 6.1.3).  The record is stored with Class
 // CLASS_IN and TTL set to the payload size, which is the form this package
-// uses for OPT records in memory.  The extended RCODE is discarded, because
-// Message.RCODE is eight bits wide and cannot express it.
+// uses for OPT records in memory.  The extended RCODE (the TTL field's most
+// significant byte) is kept in RecordOPT.ExtendedRCODE, the upper eight bits
+// of the twelve-bit response code whose lower four bits are Message.RCODE.
 func unpackOPTFields(rr *ResourceRecord, opt *RecordOPT) {
+	opt.ExtendedRCODE = uint8(rr.TTL >> 24)
 	opt.Version = uint8(rr.TTL >> 16)
 	opt.Flags = uint16(rr.TTL)
 	rr.TTL = uint32(rr.Class)
@@ -786,6 +808,64 @@ func (msg *Message) SetEDNS0(payloadSize uint32, flags uint16, options ...EDNSOp
 	if !hadOPT {
 		msg.ARCOUNT++
 	}
+}
+
+// ExtendedRCODE returns the full twelve-bit response code of msg (RFC 6891
+// Section 6.1.3): the low four bits are the header RCODE and the upper eight
+// bits are the extended RCODE byte of the OPT record in the additional
+// section.  When msg has no OPT record the upper bits are zero, so the
+// result is the header RCODE and ExtendedRCODE agrees with RCODE for every
+// response code of 15 or less.
+func (msg *Message) ExtendedRCODE() uint16 {
+	ext := uint16(msg.RCODE & 0x0f)
+	if opt, _, ok := msg.optRecord(); ok {
+		ext |= uint16(opt.ExtendedRCODE) << 4
+	}
+	return ext
+}
+
+// SetExtendedRCODE sets the full twelve-bit response code of msg (RFC 6891
+// Section 6.1.3), splitting it between the header RCODE (the low four bits)
+// and the OPT record's extended RCODE byte (the upper eight bits).  A code
+// such as RCodeBadVers (16) is set this way rather than by assigning
+// Message.RCODE, which holds only four bits.
+//
+// A code above 0xFFF does not fit in twelve bits and is an error.  A code of
+// 15 or less needs no extended RCODE byte and is written to the header
+// alone, whether or not an OPT record is present.  A larger code needs the
+// upper bits stored in an OPT record, so when msg has none SetExtendedRCODE
+// returns an error rather than inventing one; call SetEDNS0 first to add the
+// OPT record, then set the code.
+func (msg *Message) SetExtendedRCODE(code uint16) error {
+	if code > 0x0fff {
+		return fmt.Errorf("extended RCODE %d does not fit in twelve bits", code)
+	}
+	msg.RCODE = uint8(code & 0x0f)
+	upper := uint8(code >> 4)
+	opt, i, ok := msg.optRecord()
+	if !ok {
+		if upper != 0 {
+			return fmt.Errorf("message has no OPT record to carry extended RCODE %d; call SetEDNS0 first", code)
+		}
+		return nil
+	}
+	opt.ExtendedRCODE = upper
+	msg.AdditionalSection[i].RData = opt
+	return nil
+}
+
+// optRecord returns the OPT record of the additional section, its index, and
+// whether one is present.  The returned RecordOPT is a copy; a caller that
+// mutates it must store it back into AdditionalSection[i].RData.
+func (msg *Message) optRecord() (RecordOPT, int, bool) {
+	for i, rr := range msg.AdditionalSection {
+		if rr.Type == TYPE_OPT {
+			if opt, ok := rr.RData.(RecordOPT); ok {
+				return opt, i, true
+			}
+		}
+	}
+	return RecordOPT{}, 0, false
 }
 
 func (w *WireFormat) WriteWireFormat(msg Message) uint32 {

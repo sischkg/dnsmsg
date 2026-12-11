@@ -608,7 +608,7 @@ func TestBuildQuery(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildQuery(): %v", err)
 		}
-		if msg.ID != 0x1234 || msg.QR != dnsmsg.QRQuery || msg.OPCODE != dnsmsg.QpcodeQuery {
+		if msg.ID != 0x1234 || msg.QR != dnsmsg.QRQuery || msg.OPCODE != dnsmsg.OpcodeQuery {
 			t.Errorf("header = ID %#04x QR %d OPCODE %d, want ID 0x1234 QR 0 OPCODE 0", msg.ID, msg.QR, msg.OPCODE)
 		}
 		if msg.RD != 0 {
