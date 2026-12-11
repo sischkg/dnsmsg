@@ -987,8 +987,18 @@ func dnssecECDSASigner(key *DNSSECKey, curve elliptic.Curve) (*ecdsa.PrivateKey,
 	if len(scalar) == 0 {
 		return nil, fmt.Errorf("DNSSEC key %s has no ECDSA private key parameter %q", key.Name, "PrivateKey")
 	}
-	if len(scalar) != size {
-		return nil, fmt.Errorf("invalid ECDSA private key in DNSSEC key %s: the private scalar must be %d octets, got %d", key.Name, size, len(scalar))
+	// dnssec-keygen encodes the private scalar as the base64 of the big-endian
+	// integer, so a scalar whose high octets are zero is written shorter than
+	// the curve's octet size (about one key in 256 for P-256).  Left-pad such
+	// a scalar to the fixed size rather than rejecting it; only a scalar
+	// longer than the curve size is malformed.
+	if len(scalar) > size {
+		return nil, fmt.Errorf("invalid ECDSA private key in DNSSEC key %s: the private scalar must be at most %d octets, got %d", key.Name, size, len(scalar))
+	}
+	if len(scalar) < size {
+		padded := make([]byte, size)
+		copy(padded[size-len(scalar):], scalar)
+		scalar = padded
 	}
 
 	d := new(big.Int).SetBytes(scalar)

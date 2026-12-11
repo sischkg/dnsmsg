@@ -6,11 +6,13 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/rsa"
 	"fmt"
 	"math/big"
 	"strings"
 	"testing"
+	"time"
 )
 
 // dnssecPrivateKeyParams returns the private key parameters of a signer, in the
@@ -323,12 +325,12 @@ func TestNewDNSSECSignerErrors(t *testing.T) {
 		{"rsa public exponent of 2^31", 5, func(k *DNSSECKey) {
 			k.PrivateParams["PublicExponent"] = []byte{0x80, 0, 0, 0, 0}
 		}, "invalid RSA public exponent"},
-		{"ecdsa private scalar of the wrong length", 13, func(k *DNSSECKey) {
-			k.PrivateParams["PrivateKey"] = []byte{1, 2, 3}
-		}, "the private scalar must be 32 octets, got 3"},
-		{"ecdsa private scalar of the wrong length for P-384", 14, func(k *DNSSECKey) {
-			k.PrivateParams["PrivateKey"] = make([]byte, 32)
-		}, "the private scalar must be 48 octets, got 32"},
+		{"ecdsa private scalar too long", 13, func(k *DNSSECKey) {
+			k.PrivateParams["PrivateKey"] = make([]byte, 33)
+		}, "the private scalar must be at most 32 octets, got 33"},
+		{"ecdsa private scalar too long for P-384", 14, func(k *DNSSECKey) {
+			k.PrivateParams["PrivateKey"] = make([]byte, 49)
+		}, "the private scalar must be at most 48 octets, got 49"},
 		{"ecdsa private scalar of zero", 13, func(k *DNSSECKey) {
 			k.PrivateParams["PrivateKey"] = make([]byte, 32)
 		}, "greater than 0"},
@@ -356,6 +358,66 @@ func TestNewDNSSECSignerErrors(t *testing.T) {
 				t.Errorf("NewDNSSECSigner() error = %v, want it to mention %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// TestNewDNSSECSignerECDSALeadingZeroScalar covers an ECDSA private scalar
+// shorter than the curve's octet size, which dnssec-keygen writes when the
+// scalar's high octets are zero (about one key in 256 for P-256).  Such a
+// scalar must be accepted (left-padded), not rejected.
+func TestNewDNSSECSignerECDSALeadingZeroScalar(t *testing.T) {
+	var priv *ecdsa.PrivateKey
+	for i := 0; i < 100000; i++ {
+		p, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatalf("ecdsa.GenerateKey() error = %v", err)
+		}
+		if len(p.D.Bytes()) < 32 { // high octet(s) are zero
+			priv = p
+			break
+		}
+	}
+	if priv == nil {
+		t.Skip("could not generate a P-256 key with a leading-zero scalar")
+	}
+
+	scalar := priv.D.Bytes() // shorter than 32 octets
+	if len(scalar) >= 32 {
+		t.Fatalf("scalar length = %d, want < 32", len(scalar))
+	}
+
+	material := make([]byte, 64)
+	priv.X.FillBytes(material[:32])
+	priv.Y.FillBytes(material[32:])
+
+	key := &DNSSECKey{
+		Name:          testDomainName(t, "example.com."),
+		Algorithm:     13,
+		PublicKey:     material,
+		PrivateParams: map[string][]byte{"PrivateKey": scalar},
+	}
+
+	signer, err := NewDNSSECSigner(key)
+	if err != nil {
+		t.Fatalf("NewDNSSECSigner() with a %d-octet scalar error = %v", len(scalar), err)
+	}
+	got, ok := signer.(*ecdsa.PrivateKey)
+	if !ok {
+		t.Fatalf("NewDNSSECSigner() returned %T, want *ecdsa.PrivateKey", signer)
+	}
+	if got.D.Cmp(priv.D) != 0 {
+		t.Errorf("signer D = %x, want %x", got.D.Bytes(), priv.D.Bytes())
+	}
+
+	// Sign and verify an RRset round trip with the recovered signer.
+	rs := NewRRSet(testDomainName(t, "example.com."), CLASS_IN, TYPE_A, 3600,
+		NewRecordA([4]byte{192, 0, 2, 1}))
+	rrsig, err := SignRRSet(&rs, signer, 13, 12345, testDomainName(t, "example.com."), 1700000000, 1800000000)
+	if err != nil {
+		t.Fatalf("SignRRSet() error = %v", err)
+	}
+	if err := VerifyRRSet(&rs, rrsig, signer.Public(), time.Time{}); err != nil {
+		t.Errorf("VerifyRRSet() error = %v", err)
 	}
 
 	public := []struct {

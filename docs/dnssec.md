@@ -465,13 +465,13 @@ if err != nil {
 | アルゴリズム | 必要な秘密パラメータ | 返される型 |
 |-------------|--------------------|-----------|
 | 5, 7, 8, 10 (RSA) | `Modulus` / `PublicExponent` / `PrivateExponent`（`Prime1` と `Prime2` は任意） | `*rsa.PrivateKey` |
-| 13, 14 (ECDSA P-256 / P-384) | `PrivateKey`（秘密スカラー。32 / 48 オクテット） | `*ecdsa.PrivateKey` |
+| 13, 14 (ECDSA P-256 / P-384) | `PrivateKey`（秘密スカラー。最大 32 / 48 オクテット。短い場合は左ゼロパディング） | `*ecdsa.PrivateKey` |
 | 15 (Ed25519) | `PrivateKey`（32 オクテットの seed） | `ed25519.PrivateKey` |
 
 - 受け付けるアルゴリズムは `SupportedDNSSECAlgorithms()`（`5, 7, 8, 10, 13, 14, 15`）と同じです。それ以外は `unsupported DNSSEC algorithm N for signing` を返します。
 - 秘密パラメータは `ReadPrivateKeyFile` が base64 からデコード済みのオクテット列として `PrivateParams` に入れています。`NewDNSSECSigner` は再度のデコード（16 進数や base64 の再解釈）を行いません。
 - パラメータ名は大文字・小文字を区別しません（`Privatekey` のような綴りも受け付けます）。名前で見つからない場合は `DNSSECKey.PrivateKey`（`ReadPrivateKeyFile` が秘密指数・秘密スカラーを写すフィールド）が使われます。RSA の素数 2 つは 1 つのオクテット列にまとめられないため、名前付きパラメータからのみ読まれます。
-- 秘密スカラーと seed の長さは固定です（ECDSA は曲線の位数のオクテット数、Ed25519 は 32 オクテット）。長さが違う鍵は、鍵を組み立てる前に検出されます（`ed25519.NewKeyFromSeed` は短い入力で panic するため、先に検査します）。
+- ECDSA の秘密スカラーは、曲線の位数のオクテット数を**超える**場合のみエラーです。`dnssec-keygen` はスカラーを big-endian 整数の base64 として書くため、上位オクテットが 0 のとき固定長より短く出力されます（P-256 で約 1/256）。短いスカラーは左ゼロパディングして受理します。Ed25519 の seed は整数ではないため、ちょうど 32 オクテットでなければエラーです（`ed25519.NewKeyFromSeed` は短い入力で panic するため、先に検査します）。
 - `DNSKEY` の公開鍵（`PublicKey`）が設定されている場合は、秘密鍵から導出した公開鍵と比較し、一致しなければエラーにします。`.private` ファイル単体で読んだ鍵は公開鍵を持たないため、この比較は行われません。`ReadDNSSECKeyPair` で読んだ鍵ペアでは両方のマテリアルが揃うため、この比較が必ず行われます。
 - RSA の `Prime1` / `Prime2` は任意です。両方揃っている場合は `Validate` と `Precompute`（CRT 値の事前計算。多くの RRSet に署名する場合に速くなります）を通します。両方ない場合は `Modulus` / `PublicExponent` / `PrivateExponent` だけを検査し、`rsa.PrivateKey` は一般経路で署名します。`Exponent1` / `Exponent2` / `Coefficient` は読みません。これらの値は素数と秘密指数から導出できるので、ファイルに書かれていても署名には使いません。
 - 乱数は使いません。同じ秘密パラメータからは常に同じ鍵が得られます。
@@ -808,7 +808,7 @@ if err != nil {
 | 公開鍵のみ（`.key` だけ）の鍵を署名に使う | `DNSSEC key <name> has no private key material: read the .private file` |
 | 未対応アルゴリズムで署名しようとする | `unsupported DNSSEC algorithm <n> for signing` |
 | 必要な秘密パラメータがない | `DNSSEC key <name> has no RSA private key parameter "<name>"`、`... has no ECDSA private key parameter "PrivateKey"`、`... has no Ed25519 private key parameter "PrivateKey"` |
-| 秘密鍵のパラメータ長や値が不正 | `invalid RSA private key in DNSSEC key <name>: ...`、`invalid ECDSA private key in DNSSEC key <name>: the private scalar must be <n> octets, got <n>`、`invalid Ed25519 private key in DNSSEC key <name>: the seed must be 32 octets, got <n>` |
+| 秘密鍵のパラメータ長や値が不正 | `invalid RSA private key in DNSSEC key <name>: ...`、`invalid ECDSA private key in DNSSEC key <name>: the private scalar must be at most <n> octets, got <n>`、`invalid Ed25519 private key in DNSSEC key <name>: the seed must be 32 octets, got <n>` |
 | 公開指数が DNSKEY と一致しない | `invalid RSA public exponent in DNSSEC key <name>: it must be at least 2 and less than 2^31` |
 | 秘密鍵から導出した公開鍵が DNSKEY の公開鍵と違う | `DNSSEC key <name>: its private key does not match its DNSKEY public key` |
 | `KeyTag` を公開鍵マテリアルなしで呼ぶ | `cannot compute the key tag of DNSSEC key <name>: no public key material` |
