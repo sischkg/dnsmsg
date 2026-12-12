@@ -88,9 +88,9 @@ func main() {
 	// 出力例:
 	// $ORIGIN example.com.
 	// $TTL 3600
-	// www.example.com. IN A 3600 192.0.2.1
-	// www.example.com. IN A 3600 192.0.2.2
-	// example.com. IN NS 86400 ns.example.com.
+	// www.example.com. 3600 IN A 192.0.2.1
+	// www.example.com. 3600 IN A 192.0.2.2
+	// example.com. 86400 IN NS ns.example.com.
 }
 ```
 

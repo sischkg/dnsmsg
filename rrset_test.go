@@ -101,7 +101,7 @@ func TestRRSetString(t *testing.T) {
 		t.Errorf("String() returned empty string")
 	}
 	// Should contain the name and type
-	if s != "www.example.com. IN A 3600 192.0.2.1\nwww.example.com. IN A 3600 192.0.2.2" {
+	if s != "www.example.com. 3600 IN A 192.0.2.1\nwww.example.com. 3600 IN A 192.0.2.2" {
 		t.Errorf("String() = %q, want expected format", s)
 	}
 }
@@ -386,8 +386,8 @@ func TestRRSetRoundTripViaString(t *testing.T) {
 	if !bytes.Contains([]byte(s), []byte("example.com.")) {
 		t.Errorf("String() = %q, missing domain name", s)
 	}
-	if !bytes.Contains([]byte(s), []byte("IN A 300")) {
-		t.Errorf("String() = %q, missing type/ttl", s)
+	if !bytes.Contains([]byte(s), []byte("300 IN A")) {
+		t.Errorf("String() = %q, missing ttl/class/type", s)
 	}
 	if !bytes.Contains([]byte(s), []byte("10.0.0.1")) {
 		t.Errorf("String() = %q, missing record data", s)

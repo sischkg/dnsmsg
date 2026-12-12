@@ -77,25 +77,27 @@ func (lhs RRSet) Equal(rhs RRSet) bool {
 }
 
 // String は RRSet を人間が読める形式で返します。
+// String formats the RRSet in RFC 1035 Section 5.1 master-file field order,
+// one line per RDATA: owner name, TTL, class, type, then the RDATA. (Earlier
+// versions emitted name, class, type, TTL, which no RFC 1035 parser accepts
+// because the type must immediately precede the RDATA; the order here round
+// trips through ParseZone.)
 func (rs RRSet) String() string {
 	var buf bytes.Buffer
-	buf.WriteString(rs.Name.String())
-	buf.WriteString(" ")
-	buf.WriteString(rs.Class.String())
-	buf.WriteString(" ")
-	buf.WriteString(rs.Type.String())
-	buf.WriteString(" ")
-	buf.WriteString(fmt.Sprintf("%d", rs.TTL))
+	writePrefix := func() {
+		buf.WriteString(rs.Name.String())
+		buf.WriteString(" ")
+		buf.WriteString(fmt.Sprintf("%d", rs.TTL))
+		buf.WriteString(" ")
+		buf.WriteString(rs.Class.String())
+		buf.WriteString(" ")
+		buf.WriteString(rs.Type.String())
+	}
+	writePrefix()
 	for i, rdata := range rs.RData {
 		if i > 0 {
 			buf.WriteString("\n")
-			buf.WriteString(rs.Name.String())
-			buf.WriteString(" ")
-			buf.WriteString(rs.Class.String())
-			buf.WriteString(" ")
-			buf.WriteString(rs.Type.String())
-			buf.WriteString(" ")
-			buf.WriteString(fmt.Sprintf("%d", rs.TTL))
+			writePrefix()
 		}
 		buf.WriteString(" ")
 		buf.WriteString(rdata.String())
