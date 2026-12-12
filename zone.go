@@ -3,16 +3,14 @@ package dnsmsg
 import (
 	"bytes"
 	"crypto"
-	"crypto/sha1"
-	"encoding/base32"
 	"fmt"
 	"sort"
-	"strings"
 )
 
-// nsec3HexEncoding is the base32hex alphabet (RFC 4648 Section 7) with no
-// padding, used to encode NSEC3 hashed owner names (RFC 5155 Section 1.3).
-var nsec3HexEncoding = base32.HexEncoding.WithPadding(base32.NoPadding)
+// The NSEC3 name-hashing primitives nsec3Hash, nsec3OwnerName and
+// nsec3HexEncoding live in record-nsec3.go, with the NSEC3 record type and the
+// public NSEC3Hash / NSEC3OwnerName helpers. They are name-level operations,
+// so the zone-signing code here depends on them, not the other way round.
 
 // Zone は DNS ゾーンを表します。オリジン（ゾーンのルートドメイン名）、
 // デフォルト TTL、およびゾーン内の RRSet の集合を持ちます。
@@ -328,52 +326,6 @@ func (z Zone) Sign(signer crypto.Signer, algorithm uint8, keyTag uint16, signerN
 // 常に CLASS_IN を返す。
 func (z Zone) DefaultTTLClass() ResourceClass {
 	return CLASS_IN
-}
-
-// nsec3Hash は RFC 5155 Section 5 に従ってドメイン名の NSEC3 ハッシュを
-// 計算する。
-//
-//	IH(0) = SHA-1(canonical_name || salt)
-//	IH(k) = SHA-1(IH(k-1) || salt) for k = 1 to iterations
-//
-// 返す値は IH(iterations)、すなわち iterations が 0 なら SHA-1 を 1 回、
-// iterations が N なら SHA-1 を N+1 回適用した結果である（iterations は
-// IH(0) の「後に」追加で回す回数で、NSEC3 の Iterations フィールドそのもの）。
-// canonical_name は小文字・圧縮なしのワイヤフォーマット（DomainName.
-// CanonicalWireFormat）を使用する。
-func nsec3Hash(name DomainName, salt []byte, iterations uint16) []byte {
-	nameWire := name.CanonicalWireFormat()
-
-	// IH(0) = SHA-1(name || salt)
-	h := sha1.New()
-	h.Write(nameWire)
-	h.Write(salt)
-	digest := h.Sum(nil)
-
-	// IH(k) = SHA-1(IH(k-1) || salt) を iterations 回追加で適用する
-	for i := uint16(0); i < iterations; i++ {
-		h = sha1.New()
-		h.Write(digest)
-		h.Write(salt)
-		digest = h.Sum(nil)
-	}
-
-	return digest
-}
-
-// nsec3OwnerName は NSEC3 ハッシュ値から NSEC3 RR のオーナー名を構築する
-// （RFC 5155 Section 7.1）。ハッシュ値を base32hex（小文字・パディングなし）で
-// エンコードした単一ラベルを origin の前に付けた名前を返す。
-func nsec3OwnerName(hash []byte, origin DomainName) (DomainName, error) {
-	encoded := strings.ToLower(nsec3HexEncoding.EncodeToString(hash))
-	label, err := NewLabel([]byte(encoded))
-	if err != nil {
-		return DomainName{}, fmt.Errorf("cannot build NSEC3 owner name: %w", err)
-	}
-	labels := make([]Label, 0, 1+len(origin.labels))
-	labels = append(labels, label)
-	labels = append(labels, origin.labels...)
-	return NewDomainNameFromLabel(labels)
 }
 
 // nsec3SortedOwner is one zone owner name with its NSEC3 hash and the types

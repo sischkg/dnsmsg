@@ -2,6 +2,8 @@ package dnsmsg
 
 import (
 	"bytes"
+	"crypto/sha1"
+	"encoding/base32"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -357,6 +359,55 @@ func NSEC3HashFromOwnerName(owner DomainName) ([]byte, error) {
 		return nil, fmt.Errorf("cannot decode NSEC3 owner name %s: %w", owner, err)
 	}
 	return hash, nil
+}
+
+// nsec3HexEncoding is the base32hex alphabet (RFC 4648 Section 7) with no
+// padding, used to encode NSEC3 hashed owner names (RFC 5155 Section 1.3).
+var nsec3HexEncoding = base32.HexEncoding.WithPadding(base32.NoPadding)
+
+// nsec3Hash computes the NSEC3 hash of a domain name (RFC 5155 Section 5):
+//
+//	IH(0) = SHA-1(canonical_name || salt)
+//	IH(k) = SHA-1(IH(k-1) || salt) for k = 1 to iterations
+//
+// It returns IH(iterations): SHA-1 applied once when iterations is 0 and N+1
+// times when iterations is N (iterations is the number of rounds *after* IH(0),
+// i.e. the NSEC3 Iterations field itself). canonical_name is the lower-case,
+// uncompressed wire format (DomainName.CanonicalWireFormat). This is a
+// name-level primitive on which NSEC3Hash and the zone signer both depend.
+func nsec3Hash(name DomainName, salt []byte, iterations uint16) []byte {
+	nameWire := name.CanonicalWireFormat()
+
+	// IH(0) = SHA-1(name || salt)
+	h := sha1.New()
+	h.Write(nameWire)
+	h.Write(salt)
+	digest := h.Sum(nil)
+
+	// IH(k) = SHA-1(IH(k-1) || salt), iterations more rounds.
+	for i := uint16(0); i < iterations; i++ {
+		h = sha1.New()
+		h.Write(digest)
+		h.Write(salt)
+		digest = h.Sum(nil)
+	}
+
+	return digest
+}
+
+// nsec3OwnerName builds an NSEC3 RR owner name from a hash (RFC 5155
+// Section 7.1): the hash encoded as a single base32hex label (lower case, no
+// padding) prepended to origin.
+func nsec3OwnerName(hash []byte, origin DomainName) (DomainName, error) {
+	encoded := strings.ToLower(nsec3HexEncoding.EncodeToString(hash))
+	label, err := NewLabel([]byte(encoded))
+	if err != nil {
+		return DomainName{}, fmt.Errorf("cannot build NSEC3 owner name: %w", err)
+	}
+	labels := make([]Label, 0, 1+len(origin.labels))
+	labels = append(labels, label)
+	labels = append(labels, origin.labels...)
+	return NewDomainNameFromLabel(labels)
 }
 
 // nsec3CoversInterval reports whether hash falls strictly inside the half-open
