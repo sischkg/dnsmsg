@@ -202,6 +202,25 @@ RFC 5155 §3.2.1）なので、チェーンを辿るには `NSEC3OwnerName` / `N
 RFC 5155 Appendix A の実ベクタ（`example.`、salt `aabbccdd`、iterations 12 →
 `0p9mhaveqvm6t7vbl5lop2u3t2rp3tom`）に一致します。
 
+## match / cover 判定（不在証明）
+
+NSEC3 の RDATA はオーナー名（＝オーナーハッシュ）を持たないため、判定にはオーナーハッシュ
+またはオーナー名を外から渡します。比較は生ハッシュのバイト順（RFC 5155 §8.2）で、チェーン
+末尾のラップアラウンドを扱います。cover は区間 `(ownerHash, NextHashedName)` の**開区間**
+（端点は match であって cover ではない）です。
+
+| メソッド | 説明 |
+|---------|------|
+| `(RecordNSEC3) MatchesHash(ownerHash, qnameHash []byte) bool` | `qnameHash == ownerHash`（純粋・バイト比較） |
+| `(RecordNSEC3) CoversHash(ownerHash, qnameHash []byte) bool` | `qnameHash` が `(ownerHash, NextHashedName)` に入るか（純粋・ラップ対応） |
+| `(RecordNSEC3) Matches(owner, name DomainName) (bool, error)` | `name` をこの RR 自身の alg/iter/salt でハッシュ、`owner` 第1ラベルを復号して `MatchesHash`。アルゴリズム不正・ラベル復号失敗でエラー |
+| `(RecordNSEC3) Covers(owner, name DomainName) (bool, error)` | 同上を `CoversHash` で |
+| `(RecordNSEC3) HasType(t ResourceType) bool` | タイプビットマップに `t` が含まれるか（タイプ不在の証明に使う） |
+
+ソート済み NSEC3 チェーン全体から cover/match する RR を探すのは `Zone` 側の
+`NSEC3Cover` / `NSEC3Match`（[zone.md](zone.md)）です。これらは `nsec_cover_test.go` で
+テストされています。
+
 ## 補足
 
 - `RecordNSEC3` の `RDATA` インターフェースの実装は `Type()` / `String()` / `CanonicalWireFormat()` / `AppendWireFormat()` / `AppendCanonicalWireFormat()` です。

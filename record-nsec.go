@@ -279,3 +279,37 @@ func parseTypeBitMaps(w WireFormat, begin uint32, end uint32) ([]ResourceType, u
 	sort.Slice(types, func(i, j int) bool { return types[i] < types[j] })
 	return types, p, nil
 }
+
+// Covers reports whether name falls strictly between owner (this NSEC RR's
+// owner name, which the RDATA does not itself carry) and NextDomainName in
+// canonical DNS name order (RFC 4034 Section 6.1), i.e. whether this NSEC RR
+// proves the non-existence of name. The owner name itself is not covered: an
+// NSEC RR whose owner equals name matches it, which is a separate relation.
+//
+// The last NSEC RR of a zone wraps around — its NextDomainName (the apex)
+// sorts before its owner — and then covers every name greater than the owner
+// as well as every name below the apex; Covers handles that case, and the
+// degenerate single-NSEC zone (owner == NextDomainName), which covers every
+// name except the owner.
+func (r RecordNSEC) Covers(owner, name DomainName) bool {
+	if owner.CompareCanonicalOrder(r.NextDomainName) < 0 {
+		return owner.CompareCanonicalOrder(name) < 0 &&
+			name.CompareCanonicalOrder(r.NextDomainName) < 0
+	}
+	// owner >= NextDomainName: the wrap-around (last) NSEC RR, or a zone with
+	// a single NSEC RR.
+	return name.CompareCanonicalOrder(owner) > 0 ||
+		name.CompareCanonicalOrder(r.NextDomainName) < 0
+}
+
+// HasType reports whether t is set in this NSEC RR's type bit maps, i.e.
+// whether the owner name has a record of that type. A negative answer from
+// the matching NSEC RR is the proof that a type does not exist at a name.
+func (r RecordNSEC) HasType(t ResourceType) bool {
+	for _, x := range r.Types {
+		if x == t {
+			return true
+		}
+	}
+	return false
+}

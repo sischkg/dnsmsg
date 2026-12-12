@@ -1,6 +1,7 @@
 package dnsmsg
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -356,4 +357,86 @@ func NSEC3HashFromOwnerName(owner DomainName) ([]byte, error) {
 		return nil, fmt.Errorf("cannot decode NSEC3 owner name %s: %w", owner, err)
 	}
 	return hash, nil
+}
+
+// nsec3CoversInterval reports whether hash falls strictly inside the half-open
+// interval of raw hashes (owner, next] endpoints excluded — RFC 5155 Section
+// 8.2's ordered-hash comparison. When owner sorts before next it is the
+// ordinary case owner < hash < next. When owner is not less than next the
+// interval wraps around (the last NSEC3 of the chain, whose next is the first
+// owner, or a single-NSEC3 chain where owner == next), and the interval is
+// everything above owner together with everything below next. The owner hash
+// is never covered: that is a match, a separate relation.
+func nsec3CoversInterval(owner, next, hash []byte) bool {
+	if bytes.Compare(owner, next) < 0 {
+		return bytes.Compare(owner, hash) < 0 && bytes.Compare(hash, next) < 0
+	}
+	return bytes.Compare(hash, owner) > 0 || bytes.Compare(hash, next) < 0
+}
+
+// MatchesHash reports whether qnameHash equals ownerHash, i.e. whether this
+// NSEC3 RR (owned by ownerHash) matches the name whose hash is qnameHash.
+// Both are raw hashes, as produced by NSEC3Hash and carried by
+// NextHashedName; ownerHash is the hash the owner name encodes
+// (NSEC3HashFromOwnerName), which the RDATA does not itself carry.
+func (r RecordNSEC3) MatchesHash(ownerHash, qnameHash []byte) bool {
+	return bytes.Equal(ownerHash, qnameHash)
+}
+
+// CoversHash reports whether qnameHash falls strictly between ownerHash and
+// this NSEC3 RR's NextHashedName in raw-hash order (RFC 5155 Section 8.2),
+// i.e. whether this NSEC3 RR proves the non-existence of the name whose hash
+// is qnameHash. The wrap-around of the last NSEC3 in the chain is handled;
+// the owner hash itself is not covered (that is a match).
+func (r RecordNSEC3) CoversHash(ownerHash, qnameHash []byte) bool {
+	return nsec3CoversInterval(ownerHash, r.NextHashedName, qnameHash)
+}
+
+// Matches reports whether this NSEC3 RR matches name: name is hashed with
+// this RR's own HashAlgorithm, Iterations and Salt (NSEC3Hash), owner's first
+// label is decoded to the owner hash (NSEC3HashFromOwnerName), and the two
+// hashes are compared. An error is returned when the hash algorithm is
+// unsupported or owner's first label is not valid base32hex.
+func (r RecordNSEC3) Matches(owner, name DomainName) (bool, error) {
+	ownerHash, qnameHash, err := r.hashes(owner, name)
+	if err != nil {
+		return false, err
+	}
+	return r.MatchesHash(ownerHash, qnameHash), nil
+}
+
+// Covers reports whether this NSEC3 RR covers name (proves its
+// non-existence): name is hashed with this RR's own parameters and compared
+// against the interval (owner hash, NextHashedName). Errors as Matches does.
+func (r RecordNSEC3) Covers(owner, name DomainName) (bool, error) {
+	ownerHash, qnameHash, err := r.hashes(owner, name)
+	if err != nil {
+		return false, err
+	}
+	return r.CoversHash(ownerHash, qnameHash), nil
+}
+
+// hashes decodes owner's hash and computes name's hash under this RR's
+// parameters, the shared step of Matches and Covers.
+func (r RecordNSEC3) hashes(owner, name DomainName) (ownerHash, qnameHash []byte, err error) {
+	ownerHash, err = NSEC3HashFromOwnerName(owner)
+	if err != nil {
+		return nil, nil, err
+	}
+	qnameHash, err = NSEC3Hash(name, r.HashAlgorithm, r.Iterations, r.Salt)
+	if err != nil {
+		return nil, nil, err
+	}
+	return ownerHash, qnameHash, nil
+}
+
+// HasType reports whether t is set in this NSEC3 RR's type bit maps, i.e.
+// whether the name owning this NSEC3 RR has a record of that type.
+func (r RecordNSEC3) HasType(t ResourceType) bool {
+	for _, x := range r.Types {
+		if x == t {
+			return true
+		}
+	}
+	return false
 }

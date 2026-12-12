@@ -39,6 +39,8 @@ RDATA は 2 つの部分から構成されます。
 | `(RecordNSEC).CanonicalWireFormat() []byte` | Next Domain Name（小文字・非圧縮） + Type Bit Maps の canonical wire format |
 | `(RecordNSEC).AppendWireFormat(w *WireFormat, db *NameCompressionDB) uint32` | Next Domain Name を `w.AppendDomainName` 経由で付加（`db` が nil でなければ圧縮ポインタ適用）、Type Bit Maps を付加 |
 | `(RecordNSEC).AppendCanonicalWireFormat(w *WireFormat) uint32` | canonical 形（小文字・非圧縮）を付加 |
+| `(RecordNSEC).Covers(owner, name DomainName) bool` | `name` が `owner`（この NSEC のオーナー名。RDATA には含まれないため引数で渡す）と `NextDomainName` の間に canonical DNS name order（RFC 4034 §6.1）で**狭義に**入るか。オーナー名自身は cover でなく match。ゾーン末尾のラップアラウンド（`NextDomainName` が apex）に対応 |
+| `(RecordNSEC).HasType(t ResourceType) bool` | タイプビットマップに `t` が含まれるか。match した NSEC の否定回答がタイプ不在の証明になる |
 
 `RecordNSEC` は `RDATA` インターフェースを実装します。`ParseResourceRecord` の `TYPE_NSEC` case で `rr.RData` には `RecordNSEC`（値）が格納されます。
 
@@ -186,4 +188,4 @@ n := nsec.AppendWireFormat(&w, db)
 
 - `RecordNSEC` の `RDATA` インターフェースの実装は `Type()` / `String()` / `CanonicalWireFormat()` / `AppendWireFormat()` / `AppendCanonicalWireFormat()` です。
 - テストは `record-nsec_test.go` のテーブル駆動テスト（`TestParseRecordNSEC` / `TestNewRecordNSECFromString` / `TestRecordNSECString` / `TestRecordNSECType` / `TestRecordNSECCanonicalWireFormat` / `TestRecordNSECRoundTrip` / `TestRecordNSECAppendWireFormat` / `TestRecordNSECFromStringRoundTrip` / `TestNewRecordNSEC` / `TestRecordNSECMarshalJSON` / `TestTypeBitmapCrossesWindowBoundary` など）でカバーされています。
-- NSEC は DNSSEC（RFC 4034 / RFC 4035）の否定応答メカニズムの一環です。本パッケージでは NSEC レコード自体のパース・シリアライズを提供し、NSEC による証明ロジック（ゾーン巡回など）は提供しません。
+- NSEC は DNSSEC（RFC 4034 / RFC 4035）の否定応答メカニズムの一環です。本パッケージでは NSEC レコードのパース・シリアライズに加え、単一 NSEC RR の `Covers` / `HasType` 判定を提供します。ゾーン全体を巡回してどの NSEC が cover するかの選択は呼び出し側の仕事です（`CompareCanonicalOrder` と組み合わせます）。

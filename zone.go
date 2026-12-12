@@ -376,6 +376,78 @@ func nsec3OwnerName(hash []byte, origin DomainName) (DomainName, error) {
 	return NewDomainNameFromLabel(labels)
 }
 
+// nsec3SortedOwner is one zone owner name with its NSEC3 hash and the types
+// present at it, an entry of the NSEC3 chain.
+type nsec3SortedOwner struct {
+	name  DomainName
+	hash  []byte
+	types []ResourceType
+}
+
+// sortedNSEC3Owners hashes every owner name in the zone (RFC 5155 Section 5,
+// IH(salt, name, iterations)) and returns them ordered by raw hash, which is
+// the order of the NSEC3 chain (RFC 5155 Section 7.1). Hashing is SHA-1, the
+// only algorithm RFC 5155 defines. It is the shared basis of SignNSEC3 and the
+// NSEC3Cover / NSEC3Match queries.
+func (z Zone) sortedNSEC3Owners(iterations uint16, salt []byte) []nsec3SortedOwner {
+	names, typesMap := z.ownerNamesWithTypes()
+	owners := make([]nsec3SortedOwner, 0, len(names))
+	for _, name := range names {
+		owners = append(owners, nsec3SortedOwner{
+			name:  name,
+			hash:  nsec3Hash(name, salt, iterations),
+			types: typesMap[name.String()],
+		})
+	}
+	sort.SliceStable(owners, func(i, j int) bool {
+		return bytes.Compare(owners[i].hash, owners[j].hash) < 0
+	})
+	return owners
+}
+
+// NSEC3Cover finds the NSEC3 RR of the signed zone whose interval covers
+// qnameHash and returns its owner name (the base32hex owner name under the
+// zone origin, as SignNSEC3 writes it) together with the next hash of that
+// interval, or ok=false when no interval covers qnameHash. qnameHash must be
+// the hash of the query name under the same parameters, i.e.
+// NSEC3Hash(name, HashAlgorithmSHA1, iterations, salt); the interval endpoints
+// are excluded (a hash equal to an owner hash is a match, see NSEC3Match).
+// The wrap-around of the last NSEC3 in the chain is handled.
+func (z Zone) NSEC3Cover(qnameHash []byte, iterations uint16, salt []byte) (owner DomainName, nextHash []byte, ok bool) {
+	owners := z.sortedNSEC3Owners(iterations, salt)
+	if len(owners) == 0 {
+		return DomainName{}, nil, false
+	}
+	for i, o := range owners {
+		next := owners[(i+1)%len(owners)].hash
+		if nsec3CoversInterval(o.hash, next, qnameHash) {
+			name, err := nsec3OwnerName(o.hash, z.Origin)
+			if err != nil {
+				return DomainName{}, nil, false
+			}
+			return name, next, true
+		}
+	}
+	return DomainName{}, nil, false
+}
+
+// NSEC3Match finds the NSEC3 RR of the signed zone whose owner hash equals
+// qnameHash and returns its owner name, or ok=false. It is how a responder
+// locates the matching NSEC3 for a closest encloser. qnameHash is as for
+// NSEC3Cover.
+func (z Zone) NSEC3Match(qnameHash []byte, iterations uint16, salt []byte) (owner DomainName, ok bool) {
+	for _, o := range z.sortedNSEC3Owners(iterations, salt) {
+		if bytes.Equal(o.hash, qnameHash) {
+			name, err := nsec3OwnerName(o.hash, z.Origin)
+			if err != nil {
+				return DomainName{}, false
+			}
+			return name, true
+		}
+	}
+	return DomainName{}, false
+}
+
 // SignNSEC3 はゾーンを NSEC3 (RFC 5155) で署名する。
 // 各 RRSet に RRSIG を生成し、各オーナー名に NSEC3 レコードとその RRSIG を
 // 生成し、さらに NSEC3PARAM レコードとその RRSIG を生成して、
@@ -431,34 +503,11 @@ func (z Zone) SignNSEC3(signer crypto.Signer, algorithm uint8, keyTag uint16, si
 		records = append(records, rrsigRR)
 	}
 
-	// 2) オーナー名とタイプを収集し、NSEC3 ハッシュでソート
-	names, typesMap := z.ownerNamesWithTypes()
-	if len(names) == 0 {
+	// 2) オーナー名を NSEC3 ハッシュし、ハッシュ値でソート（NSEC3 チェーン順）
+	hashed := z.sortedNSEC3Owners(iterations, salt)
+	if len(hashed) == 0 {
 		return records, nil
 	}
-
-	// 各オーナー名を NSEC3 ハッシュし、ハッシュ値でソート
-	type hashedEntry struct {
-		name    DomainName
-		nameKey string
-		hash    []byte
-		types   []ResourceType
-	}
-	hashed := make([]hashedEntry, 0, len(names))
-	for _, name := range names {
-		nameKey := name.String()
-		hash := nsec3Hash(name, salt, iterations)
-		hashed = append(hashed, hashedEntry{
-			name:    name,
-			nameKey: nameKey,
-			hash:    hash,
-			types:   typesMap[nameKey],
-		})
-	}
-
-	sort.SliceStable(hashed, func(i, j int) bool {
-		return bytes.Compare(hashed[i].hash, hashed[j].hash) < 0
-	})
 
 	// 3) 各オーナー名に対して NSEC3 レコードを生成
 	for i, entry := range hashed {

@@ -262,6 +262,22 @@ NSEC3 レコードの Next Hashed Owner Name（RDATA）は、SHA-1 ハッシュ�
 ソートした際の次のオーナー名の**生ハッシュ値**を指し（base32hex 符号化しない。RFC 5155 §3.2.1）、
 最後のオーナー名の場合は最初のオーナー名に戻る（輪郭を閉じる）。
 
+### NSEC3 の cover / match 探索
+
+不在証明の応答側が、署名済みゾーンのソート済み NSEC3 チェーンから、あるクエリ名の
+ハッシュを cover / match する NSEC3 を探すためのメソッドです。`qnameHash` は
+`NSEC3Hash(name, HashAlgorithmSHA1, iterations, salt)` で計算した生ハッシュを渡します
+（ハッシュは SHA-1 のみ）。
+
+| メソッド | 説明 |
+|---------|------|
+| `(Zone) NSEC3Cover(qnameHash []byte, iterations uint16, salt []byte) (owner DomainName, nextHash []byte, ok bool)` | `qnameHash` を区間 `(ownerHash, nextHash)` に含む NSEC3 のオーナー名（`SignNSEC3` が書くハッシュ名）と次ハッシュを返す。ラップアラウンド対応。端点は match 扱いで cover ではない |
+| `(Zone) NSEC3Match(qnameHash []byte, iterations uint16, salt []byte) (owner DomainName, ok bool)` | オーナーハッシュが `qnameHash` に一致する NSEC3 のオーナー名を返す（closest encloser の matching NSEC3 を見つける） |
+
+単一の `RecordNSEC3` / `RecordNSEC` に対する `Covers` / `Matches` / `CoversHash` /
+`MatchesHash` / `HasType` は [record-nsec3.md](record-nsec3.md) / [record-nsec.md](record-nsec.md)
+を参照してください。
+
 ### 使用例
 
 ```go
