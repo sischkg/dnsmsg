@@ -191,23 +191,31 @@ func NewNameCompressionDB() *NameCompressionDB
 | `TYPE_CNAME`(5) | `RecordCNAME` | `NewRecordCNAME`, `…FromString` |
 | `TYPE_SOA`(6) | `RecordSOA` | `NewRecordSOA(mname,rname,serial,refresh,retry,expire,minimum)` |
 | `TYPE_NULL`(10) | `RecordNULL` | `NewRecordNULL(data)`, `NewRecordNULLFromString`（RFC 3597 `\# len hex` のみ） |
+| `TYPE_HINFO`(13) | `RecordHINFO` | `NewRecordHINFO(cpu, os)`, `…FromString`（RFC 1035） |
 | `TYPE_PTR`(12) | `RecordPTR` | `NewRecordPTR`, `…FromString` |
 | `TYPE_MX`(15) | `RecordMX` | `NewRecordMX(pref, exchange)` |
 | `TYPE_TXT`(16) | `RecordTXT` | `NewRecordTXT(strs ...[]byte)`, `…FromString` |
 | `TYPE_AAAA`(28) | `RecordAAAA` | `NewRecordAAAA([16]byte)` |
+| `TYPE_LOC`(29) | `RecordLOC` | `NewRecordLOC(size, hp, vp, lat, lon, alt)`, `…FromString`（RFC 1876） |
+| `TYPE_SRV`(33) | `RecordSRV` | `NewRecordSRV(priority, weight, port, target)`, `…FromString`（RFC 2782） |
+| `TYPE_NAPTR`(35) | `RecordNAPTR` | `NewRecordNAPTR(order, pref, flags, services, regexp, replacement)`, `…FromString`（RFC 3403） |
 | `TYPE_DNAME`(39) | `RecordDNAME` | `NewRecordDNAME`, `…FromString` |
 | `TYPE_OPT`(41) | `RecordOPT` | `NewRecordOPT(version, flags, options...)`（[EDNS](#edns0--opt)） |
 | `TYPE_DS`(43) | `RecordDS` | `NewRecordDS(keyTag, alg, digestType, digest)` |
+| `TYPE_SSHFP`(44) | `RecordSSHFP` | `NewRecordSSHFP(alg, fpType, fingerprint)`, `…FromString`（RFC 4255） |
 | `TYPE_NSEC`(47) | `RecordNSEC` | `NewRecordNSEC(next, types)` |
 | `TYPE_RRSIG`(46) | `RecordRRSIG` | `NewRecordRRSIG(…)` |
 | `TYPE_DNSKEY`(48) | `RecordDNSKEY` | `NewRecordDNSKEY(flags, proto, alg, pubkey)` |
 | `TYPE_NSEC3`(50) | `RecordNSEC3` | `NewRecordNSEC3(…)` |
 | `TYPE_NSEC3PARAM`(51) | `RecordNSEC3PARAM` | `NewRecordNSEC3PARAM(alg, flags, iter, salt)` |
 | `TYPE_TLSA`(52) | `RecordTLSA` | `NewRecordTLSA`, `NewRecordTLSAFromHex`, `…FromString` |
+| `TYPE_CSYNC`(62) | `RecordCSYNC` | `NewRecordCSYNC(serial, flags, types)`, `…FromString`（RFC 7477） |
 | `TYPE_SVCB`(64) | `RecordSVCB` | `NewRecordSVCB`, `NewRecordSVCBFromParams`, `…FromString` |
 | `TYPE_HTTPS`(65) | `RecordHTTPS` | `NewRecordHTTPS`, `NewRecordHTTPSFromParams`, `…FromString` |
 | `TYPE_TKEY`(249) | `RecordTKEY` | `NewRecordTKEY(…)` |
 | `TYPE_TSIG`(250) | `RecordTSIG` | `NewRecordTSIG(…)` |
+| `TYPE_URI`(256) | `RecordURI` | `NewRecordURI(priority, weight, target)`, `…FromString`（RFC 7553） |
+| `TYPE_CAA`(257) | `RecordCAA` | `NewRecordCAA(flags, tag, value)`, `…FromString`（RFC 8659） |
 | （未対応） | `RecordRaw` | `NewRecordRaw(rtype, data)` |
 
 SVCB パラメータ: `type SvcParam`, `NewSvcParam(key, value)`, `type SvcParamKey`,

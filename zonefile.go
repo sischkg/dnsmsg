@@ -318,10 +318,26 @@ func rdataFromZoneString(typ ResourceType, s string) (RDATA, error) {
 		return NewRecordSOAFromString(s)
 	case TYPE_PTR:
 		return NewRecordPTRFromString(s)
+	case TYPE_HINFO:
+		return NewRecordHINFOFromString(s)
 	case TYPE_MX:
 		return NewRecordMXFromString(s)
 	case TYPE_TXT:
 		return NewRecordTXTFromString(s)
+	case TYPE_LOC:
+		return NewRecordLOCFromString(s)
+	case TYPE_SRV:
+		return NewRecordSRVFromString(s)
+	case TYPE_NAPTR:
+		return NewRecordNAPTRFromString(s)
+	case TYPE_SSHFP:
+		return NewRecordSSHFPFromString(s)
+	case TYPE_CSYNC:
+		return NewRecordCSYNCFromString(s)
+	case TYPE_URI:
+		return NewRecordURIFromString(s)
+	case TYPE_CAA:
+		return NewRecordCAAFromString(s)
 	case TYPE_AAAA:
 		return NewRecordAAAAFromString(s)
 	case TYPE_NSEC:

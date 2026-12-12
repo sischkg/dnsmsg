@@ -128,23 +128,31 @@ go build -o dq ./cmd/dq
 | CNAME | `TYPE_CNAME` (5) | `RecordCNAME` |
 | SOA | `TYPE_SOA` (6) | `RecordSOA` |
 | NULL | `TYPE_NULL` (10) | `RecordNULL` |
+| HINFO | `TYPE_HINFO` (13) | `RecordHINFO` |
 | PTR | `TYPE_PTR` (12) | `RecordPTR` |
 | MX | `TYPE_MX` (15) | `RecordMX` |
 | TXT | `TYPE_TXT` (16) | `RecordTXT` |
 | AAAA | `TYPE_AAAA` (28) | `RecordAAAA` |
+| LOC | `TYPE_LOC` (29) | `RecordLOC` |
+| SRV | `TYPE_SRV` (33) | `RecordSRV` |
+| NAPTR | `TYPE_NAPTR` (35) | `RecordNAPTR` |
 | NSEC | `TYPE_NSEC` (47) | `RecordNSEC` |
 | DNAME | `TYPE_DNAME` (39) | `RecordDNAME` |
 | OPT | `TYPE_OPT` (41) | `RecordOPT` |
 | DS | `TYPE_DS` (43) | `RecordDS` |
+| SSHFP | `TYPE_SSHFP` (44) | `RecordSSHFP` |
 | RRSIG | `TYPE_RRSIG` (46) | `RecordRRSIG` |
 | DNSKEY | `TYPE_DNSKEY` (48) | `RecordDNSKEY` |
 | NSEC3 | `TYPE_NSEC3` (50) | `RecordNSEC3` |
 | NSEC3PARAM | `TYPE_NSEC3PARAM` (51) | `RecordNSEC3PARAM` |
 | TLSA | `TYPE_TLSA` (52) | `RecordTLSA` |
+| CSYNC | `TYPE_CSYNC` (62) | `RecordCSYNC` |
 | SVCB | `TYPE_SVCB` (64) | `RecordSVCB` |
 | HTTPS | `TYPE_HTTPS` (65) | `RecordHTTPS` |
 | TKEY | `TYPE_TKEY` (249) | `RecordTKEY` |
 | TSIG | `TYPE_TSIG` (250) | `RecordTSIG` |
+| URI | `TYPE_URI` (256) | `RecordURI` |
+| CAA | `TYPE_CAA` (257) | `RecordCAA` |
 
 ## ドキュメント
 

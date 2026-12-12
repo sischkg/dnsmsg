@@ -76,8 +76,16 @@ const (
 	TYPE_SOA        ResourceType = 6
 	TYPE_PTR        ResourceType = 12
 	TYPE_NULL       ResourceType = 10
+	TYPE_HINFO      ResourceType = 13
 	TYPE_MX         ResourceType = 15
 	TYPE_TXT        ResourceType = 16
+	TYPE_LOC        ResourceType = 29
+	TYPE_SRV        ResourceType = 33
+	TYPE_NAPTR      ResourceType = 35
+	TYPE_SSHFP      ResourceType = 44
+	TYPE_CSYNC      ResourceType = 62
+	TYPE_URI        ResourceType = 256
+	TYPE_CAA        ResourceType = 257
 	TYPE_AAAA       ResourceType = 28
 	TYPE_DNAME      ResourceType = 39
 	TYPE_DS         ResourceType = 43
@@ -108,8 +116,24 @@ func (t ResourceType) String() string {
 		return "PTR"
 	case TYPE_NULL:
 		return "NULL"
+	case TYPE_HINFO:
+		return "HINFO"
 	case TYPE_MX:
 		return "MX"
+	case TYPE_LOC:
+		return "LOC"
+	case TYPE_SRV:
+		return "SRV"
+	case TYPE_NAPTR:
+		return "NAPTR"
+	case TYPE_SSHFP:
+		return "SSHFP"
+	case TYPE_CSYNC:
+		return "CSYNC"
+	case TYPE_URI:
+		return "URI"
+	case TYPE_CAA:
+		return "CAA"
 	case TYPE_TXT:
 		return "TXT"
 	case TYPE_AAAA:
@@ -166,8 +190,24 @@ func NewType(s string) (ResourceType, error) {
 		return TYPE_PTR, nil
 	case "NULL":
 		return TYPE_NULL, nil
+	case "HINFO":
+		return TYPE_HINFO, nil
 	case "MX":
 		return TYPE_MX, nil
+	case "LOC":
+		return TYPE_LOC, nil
+	case "SRV":
+		return TYPE_SRV, nil
+	case "NAPTR":
+		return TYPE_NAPTR, nil
+	case "SSHFP":
+		return TYPE_SSHFP, nil
+	case "CSYNC":
+		return TYPE_CSYNC, nil
+	case "URI":
+		return TYPE_URI, nil
+	case "CAA":
+		return TYPE_CAA, nil
 	case "TXT":
 		return TYPE_TXT, nil
 	case "AAAA":
@@ -457,8 +497,24 @@ func (rr *ResourceRecord) unmarshalRData(data json.RawMessage) error {
 		rdata = new(RecordPTR)
 	case TYPE_NULL:
 		rdata = new(RecordNULL)
+	case TYPE_HINFO:
+		rdata = new(RecordHINFO)
 	case TYPE_TXT:
 		rdata = new(RecordTXT)
+	case TYPE_LOC:
+		rdata = new(RecordLOC)
+	case TYPE_SRV:
+		rdata = new(RecordSRV)
+	case TYPE_NAPTR:
+		rdata = new(RecordNAPTR)
+	case TYPE_SSHFP:
+		rdata = new(RecordSSHFP)
+	case TYPE_CSYNC:
+		rdata = new(RecordCSYNC)
+	case TYPE_URI:
+		rdata = new(RecordURI)
+	case TYPE_CAA:
+		rdata = new(RecordCAA)
 	case TYPE_SOA:
 		rdata = new(RecordSOA)
 	case TYPE_AAAA:
@@ -598,8 +654,24 @@ func ParseResourceRecord(w WireFormat, begin uint32) (rr ResourceRecord, end uin
 		rr.RData, _, err = ParseRecordPTR(w, p)
 	case TYPE_NULL:
 		rr.RData, _, err = ParseRecordNULL(w, p, end)
+	case TYPE_HINFO:
+		rr.RData, _, err = ParseRecordHINFO(w, p, end)
 	case TYPE_TXT:
 		rr.RData, _, err = ParseRecordTXT(w, p, end)
+	case TYPE_LOC:
+		rr.RData, _, err = ParseRecordLOC(w, p, end)
+	case TYPE_SRV:
+		rr.RData, _, err = ParseRecordSRV(w, p)
+	case TYPE_NAPTR:
+		rr.RData, _, err = ParseRecordNAPTR(w, p, end)
+	case TYPE_SSHFP:
+		rr.RData, _, err = ParseRecordSSHFP(w, p, end)
+	case TYPE_CSYNC:
+		rr.RData, _, err = ParseRecordCSYNC(w, p, end)
+	case TYPE_URI:
+		rr.RData, _, err = ParseRecordURI(w, p, end)
+	case TYPE_CAA:
+		rr.RData, _, err = ParseRecordCAA(w, p, end)
 	case TYPE_SOA:
 		rr.RData, _, err = ParseRecordSOA(w, p)
 	case TYPE_AAAA:

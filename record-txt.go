@@ -338,3 +338,74 @@ func parseUnquotedCharacterString(s string, pos int) ([]byte, int, error) {
 	}
 	return str, pos, nil
 }
+
+// presentationField is one white-space-delimited field of an RDATA
+// presentation string, with its character-string octets decoded and a note of
+// whether it was double-quoted.
+type presentationField struct {
+	data   []byte
+	quoted bool
+}
+
+// splitCharacterStringFields splits an RDATA presentation string into fields,
+// honouring the character-string quoting and escaping rules of RecordTXT: a
+// double-quoted field may contain white space, an unquoted field ends at white
+// space, and a backslash escape (\DDD or \<char>) is decoded in both forms.
+// It is shared by the record types whose RDATA mixes character-strings with
+// other fields (HINFO, CAA, NAPTR, URI).
+func splitCharacterStringFields(s string) ([]presentationField, error) {
+	var fields []presentationField
+	for pos := 0; pos < len(s); {
+		if isTXTDelimiter(s[pos]) {
+			pos++
+			continue
+		}
+		var (
+			data   []byte
+			next   int
+			err    error
+			quoted bool
+		)
+		if s[pos] == '"' {
+			data, next, err = parseQuotedCharacterString(s, pos)
+			quoted = true
+		} else {
+			data, next, err = parseUnquotedCharacterString(s, pos)
+		}
+		if err != nil {
+			return nil, err
+		}
+		fields = append(fields, presentationField{data: data, quoted: quoted})
+		pos = next
+	}
+	return fields, nil
+}
+
+// appendCharacterString writes s as a wire character-string: one length octet
+// followed by its octets.  The caller must ensure s is at most 255 octets.
+func appendCharacterString(w *WireFormat, s []byte) uint32 {
+	size := w.AppendUInt8(uint8(len(s)))
+	size += w.AppendBytes(s)
+	return size
+}
+
+// parseCharacterString reads one wire character-string (a length octet and
+// that many octets) from begin, bounded by end.
+func parseCharacterString(w WireFormat, begin uint32, end uint32) ([]byte, uint32, error) {
+	if begin >= end {
+		return nil, begin, fmt.Errorf("character-string: no length octet")
+	}
+	length, err := w.GetUInt8(begin)
+	if err != nil {
+		return nil, begin, fmt.Errorf("cannot parse character-string length: %w", err)
+	}
+	p := begin + 1
+	if uint32(length) > end-p {
+		return nil, begin, fmt.Errorf("character-string exceeds RDATA(length: %d, remaining: %d)", length, end-p)
+	}
+	str, err := w.GetBytes(p, uint32(length))
+	if err != nil {
+		return nil, begin, fmt.Errorf("cannot parse character-string: %w", err)
+	}
+	return str, p + uint32(length), nil
+}
