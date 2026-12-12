@@ -45,7 +45,7 @@ func main() {
 
 	fmt.Printf("ID: %x, RCODE: %d\n", resp.ID, resp.RCODE)
 	for _, rr := range resp.AnswerSection {
-		fmt.Println(rr) // "example.com. IN A 300 93.184.216.34" 形式
+		fmt.Println(rr) // "example.com. 300 IN A 93.184.216.34" 形式
 	}
 }
 ```

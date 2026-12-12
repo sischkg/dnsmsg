@@ -140,7 +140,7 @@ func main() {
 		fmt.Println("Q:", q)
 	}
 	for _, rr := range resp.AnswerSection {
-		fmt.Println("A:", rr) // "example.com. IN A 300 93.184.216.34" 形式
+		fmt.Println("A:", rr) // "example.com. 300 IN A 93.184.216.34" 形式
 	}
 }
 ```

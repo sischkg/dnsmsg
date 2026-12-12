@@ -1,7 +1,6 @@
 package dnsmsg
 
 import (
-	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -376,10 +375,14 @@ type ResourceRecord struct {
 	RData RDATA
 }
 
+// String formats the record in RFC 1035 Section 5.1 master-file field order:
+// owner name, TTL, class, type, RDATA, with the class and type as their names
+// (IN, A, …) rather than numbers. (Earlier versions wrote the fields as
+// name class type TTL with the class and type as decimal numbers, which no
+// master-file parser accepts.)
 func (rr ResourceRecord) String() string {
-	w := new(bytes.Buffer)
-	fmt.Fprintf(w, "%s %d %d %d %s", rr.Name.String(), rr.Class, rr.Type, rr.TTL, rr.RData.String())
-	return w.String()
+	return fmt.Sprintf("%s %d %s %s %s",
+		rr.Name.String(), rr.TTL, rr.Class.String(), rr.Type.String(), rr.RData.String())
 }
 
 // MarshalJSON encodes the resource record as a JSON object.  The record
