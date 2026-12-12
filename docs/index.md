@@ -62,7 +62,7 @@ Go ライブラリです。外部依存を持たず、標準ライブラリの�
 | MX       | `TYPE_MX` (15)   | `RecordMX`     |
 | TXT      | `TYPE_TXT` (16)  | `RecordTXT`    |
 | AAAA     | `TYPE_AAAA` (28) | `RecordAAAA`   |
-| NSEC     | `TYPE_NSEC` (32) | `RecordNSEC`   |
+| NSEC     | `TYPE_NSEC` (47) | `RecordNSEC`   |
 | DNAME    | `TYPE_DNAME` (39) | `RecordDNAME`  |
 | NSEC3    | `TYPE_NSEC3` (50)| `RecordNSEC3`  |
 | NSEC3PARAM | `TYPE_NSEC3PARAM` (51)| `RecordNSEC3PARAM` |

@@ -89,7 +89,7 @@ const (
 	TYPE_HTTPS      ResourceType = 65
 	TYPE_TKEY       ResourceType = 249
 	TYPE_TSIG       ResourceType = 250
-	TYPE_NSEC       ResourceType = 32
+	TYPE_NSEC       ResourceType = 47
 	TYPE_NSEC3      ResourceType = 50
 	TYPE_NSEC3PARAM ResourceType = 51
 )

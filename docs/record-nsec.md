@@ -1,6 +1,6 @@
 # NSEC レコード（`RecordNSEC`）
 
-NSEC レコード（TYPE=32、`TYPE_NSEC`）は、ゾーン内に**存在しないドメイン名**の証明（DNSSEC の否定応答）に使われる DNS リソースレコードです（RFC 4034 Section 5.2）。
+NSEC レコード（TYPE=47、`TYPE_NSEC`）は、ゾーン内に**存在しないドメイン名**の証明（DNSSEC の否定応答）に使われる DNS リソースレコードです（RFC 4034 Section 5.2）。
 
 RDATA は 2 つの部分から構成されます。
 
@@ -21,7 +21,7 @@ RDATA は 2 つの部分から構成されます。
 |------|------|
 | Name | ドメイン名（`DomainName`） |
 | Class | `CLASS_IN` (1) |
-| Type | `TYPE_NSEC` (32) |
+| Type | `TYPE_NSEC` (47) |
 | TTL | TTL（秒） |
 | RDATA | Next Domain Name（圧縮対応） + Type Bit Maps（非圧縮） |
 
@@ -32,9 +32,9 @@ RDATA は 2 つの部分から構成されます。
 | API | 説明 |
 |-----|------|
 | `NewRecordNSEC(nextDomainName DomainName, types []ResourceType) RecordNSEC` | 構造体から直接構築。`types` は昇順にソートされて保持される（決定的なエンコーディングのため） |
-| `NewRecordNSECFromString(s string) (RecordNSEC, error)` | 表示形式文字列から構築。形式は `<次ドメイン名> <タイプ> [<タイプ> ...]`。タイプは数値（`32`）または型名（`NSEC`、`TYPE32`） |
+| `NewRecordNSECFromString(s string) (RecordNSEC, error)` | 表示形式文字列から構築。形式は `<次ドメイン名> <タイプ> [<タイプ> ...]`。タイプは数値（`47`）または型名（`NSEC`、`TYPE47`） |
 | `ParseRecordNSEC(w WireFormat, begin uint32, end uint32) (RecordNSEC, uint32, error)` | `w` の `begin` オフセットから Next Domain Name（圧縮ポインタ対応）と Type Bit Maps（`end` で RDLENGTH 範囲を区切る）をパース。成功時は終端オフセットを返す |
-| `(RecordNSEC).Type() ResourceType` | `TYPE_NSEC` (32) |
+| `(RecordNSEC).Type() ResourceType` | `TYPE_NSEC` (47) |
 | `(RecordNSEC).String() string` | 表示形式（例: `"example.org. A NS"`。ルート単独は `"."`） |
 | `(RecordNSEC).CanonicalWireFormat() []byte` | Next Domain Name（小文字・非圧縮） + Type Bit Maps の canonical wire format |
 | `(RecordNSEC).AppendWireFormat(w *WireFormat, db *NameCompressionDB) uint32` | Next Domain Name を `w.AppendDomainName` 経由で付加（`db` が nil でなければ圧縮ポインタ適用）、Type Bit Maps を付加 |
