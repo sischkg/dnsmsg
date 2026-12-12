@@ -182,9 +182,29 @@ n := nsec3.AppendWireFormat(&w, db)
 
 `RecordNSEC3` は `MarshalJSON` / `UnmarshalJSON` を持ちます。Salt と Next Hashed Name は 16 進小文字文字列、Types はリソースタイプ名の配列（例: `["A", "NS"]`）としてエンコードされます。デコード時はタイプ名または数値コードのいずれも受理します。
 
+## NSEC3 ハッシュ／オーナー名のヘルパー
+
+不在証明の応答側は、クエリ名・closest encloser・next closer・ワイルドカードを
+ゾーン署名時と**同一の計算**でハッシュし、NSEC3 チェーンと照合する必要があります。
+以下の公開関数が、`Zone.SignNSEC3` が内部で使うのと同じ計算を提供します。
+
+| 関数 | 説明 |
+|------|------|
+| `NSEC3Hash(name DomainName, hashAlgorithm uint8, iterations uint16, salt []byte) ([]byte, error)` | RFC 5155 §5 の `IH(salt, name, iterations)` を計算して生ハッシュを返す。`hashAlgorithm` は `HashAlgorithmSHA1`（1）のみ対応。それ以外はエラー |
+| `NSEC3OwnerName(hash []byte, origin DomainName) (DomainName, error)` | 生ハッシュを base32hex（RFC 4648 §7、小文字・パディングなし）でラベル化し `origin` を付けたオーナー名を返す（RFC 5155 §7.1） |
+| `NSEC3HashFromOwnerName(owner DomainName) ([]byte, error)` | オーナー名の第 1 ラベルを base32hex 復号して生ハッシュを返す（`NSEC3OwnerName` の逆。大小文字を区別しない） |
+
+反復回数は RFC 5155 §5 の定義どおり `IH(0) = SHA-1(name‖salt)` を基点に、`salt` を
+付けて**追加で `iterations` 回**適用した `IH(iterations)` です（`iterations=0` は
+SHA-1 を 1 回、`N` は `N+1` 回）。`NextHashedName` は生ハッシュ値（base32hex 符号化なし、
+RFC 5155 §3.2.1）なので、チェーンを辿るには `NSEC3OwnerName` / `NSEC3HashFromOwnerName`
+でハッシュ ↔ ラベルを相互変換します。これらは `nsec3_public_test.go` でテストされ、
+RFC 5155 Appendix A の実ベクタ（`example.`、salt `aabbccdd`、iterations 12 →
+`0p9mhaveqvm6t7vbl5lop2u3t2rp3tom`）に一致します。
+
 ## 補足
 
 - `RecordNSEC3` の `RDATA` インターフェースの実装は `Type()` / `String()` / `CanonicalWireFormat()` / `AppendWireFormat()` / `AppendCanonicalWireFormat()` です。
 - テストは `record-nsec3_test.go` のテーブル駆動テスト（`TestParseRecordNSEC3` / `TestNewRecordNSEC3FromString` / `TestRecordNSEC3String` / `TestRecordNSEC3Type` / `TestRecordNSEC3CanonicalWireFormat` / `TestRecordNSEC3RoundTrip` / `TestRecordNSEC3AppendWireFormat` / `TestRecordNSEC3FromStringRoundTrip` / `TestNewRecordNSEC3` / `TestRecordNSEC3MarshalJSON` / `TestNSEC3FlagOptOut` / `TestNSEC3HashAlgorithmSHA1` など）でカバーされています。
-- NSEC3 は DNSSEC（RFC 5155）の否定応答メカニズムの一環です。本パッケージでは NSEC3 レコード自体のパース・シリアライズを提供し、NSEC3 による証明ロジック（ハッシュ計算・ゾーン巡回など）は提供しません。
+- NSEC3 は DNSSEC（RFC 5155）の否定応答メカニズムの一環です。本パッケージでは NSEC3 レコードのパース・シリアライズに加え、名前ハッシュ（`NSEC3Hash`）とオーナー名の base32hex エンコード／デコード（`NSEC3OwnerName` / `NSEC3HashFromOwnerName`）を提供します。match/cover 判定やゾーン巡回といった証明ロジックは提供しません（ソート済みオーナー集合・チェーンというサーバ状態に依存するため）。
 - ハッシュアルゴリズムは RFC 5155 で SHA-1（`HashAlgorithmSHA1` = 1）のみが定義されています。他のアルゴリズムは数値コードとして扱われます。

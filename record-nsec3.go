@@ -307,3 +307,53 @@ func ParseRecordNSEC3(w WireFormat, begin uint32, end uint32) (r RecordNSEC3, po
 	pos = p
 	return
 }
+
+// NSEC3Hash returns the raw NSEC3 hash of name (RFC 5155 Section 5):
+//
+//	H(0) = hash(canonical_name || salt)
+//	H(i) = hash(H(i-1) || salt) for i = 1 to iterations
+//
+// canonical_name is the lower-case, uncompressed wire format of name
+// (DomainName.CanonicalWireFormat), so a hash matches regardless of the case
+// in which the name was written. This is the same computation Zone.SignNSEC3
+// performs for every owner name, exposed so a responder can hash a query
+// name, its closest encloser, the next closer name and the wildcard name the
+// same way the zone was signed.
+//
+// hashAlgorithm must be HashAlgorithmSHA1 (1), the only algorithm RFC 5155
+// defines; any other value is an error. The returned digest is the input to
+// NSEC3OwnerName and the value carried in RecordNSEC3.NextHashedName.
+func NSEC3Hash(name DomainName, hashAlgorithm uint8, iterations uint16, salt []byte) ([]byte, error) {
+	if hashAlgorithm != HashAlgorithmSHA1 {
+		return nil, fmt.Errorf("unsupported NSEC3 hash algorithm %d", hashAlgorithm)
+	}
+	return nsec3Hash(name, salt, iterations), nil
+}
+
+// NSEC3OwnerName returns the NSEC3 owner name for a hash (RFC 5155
+// Section 7.1): the hash encoded as a single base32hex label (RFC 4648
+// Section 7, lower case, no padding) prepended to origin. It is the inverse
+// of NSEC3HashFromOwnerName and produces exactly the owner names
+// Zone.SignNSEC3 writes, so a responder can match an NSEC3 RR to a hash it
+// computed with NSEC3Hash.
+func NSEC3OwnerName(hash []byte, origin DomainName) (DomainName, error) {
+	return nsec3OwnerName(hash, origin)
+}
+
+// NSEC3HashFromOwnerName decodes the first label of an NSEC3 owner name back
+// to the raw hash it encodes (RFC 5155 Section 7.1), the inverse of
+// NSEC3OwnerName. The first label must be valid base32hex (RFC 4648
+// Section 7), case insensitive; owner must have at least one non-root label.
+// It lets a caller walk an NSEC3 chain, whose RecordNSEC3.NextHashedName
+// fields are raw hashes, against owner names that are base32hex labels.
+func NSEC3HashFromOwnerName(owner DomainName) ([]byte, error) {
+	labels := owner.significantLabels()
+	if len(labels) == 0 {
+		return nil, fmt.Errorf("NSEC3 owner name %s has no labels", owner)
+	}
+	hash, err := nsec3HexEncoding.DecodeString(strings.ToUpper(string(labels[0].data)))
+	if err != nil {
+		return nil, fmt.Errorf("cannot decode NSEC3 owner name %s: %w", owner, err)
+	}
+	return hash, nil
+}

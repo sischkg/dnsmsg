@@ -522,6 +522,61 @@ func (d DomainName) IsRoot() bool {
 	return true
 }
 
+// significantLabels returns d's non-root labels, most specific first. The
+// trailing root label (and any other zero-length label) is dropped, so the
+// result is the sequence of real labels that AppendLabel accumulates.
+func (d DomainName) significantLabels() []Label {
+	labels := make([]Label, 0, len(d.labels))
+	for _, l := range d.labels {
+		if l.Size() > 0 {
+			labels = append(labels, l)
+		}
+	}
+	return labels
+}
+
+// IsSubdomainOf reports whether d is equal to ancestor or a proper descendant
+// of it, i.e. ancestor's labels are a suffix of d's labels. The comparison is
+// label-wise and case insensitive (RFC 4343), the same as Equal. Every name is
+// a subdomain of the root domain, and a name is a subdomain of itself.
+func (d DomainName) IsSubdomainOf(ancestor DomainName) bool {
+	dl := d.significantLabels()
+	al := ancestor.significantLabels()
+	if len(al) > len(dl) {
+		return false
+	}
+	offset := len(dl) - len(al)
+	for i := range al {
+		if !al[i].Equal(dl[offset+i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// WildcardName returns the wildcard name directly below d, "*.d" (RFC 4592):
+// the label "*" prepended to d. It is the name whose NSEC/NSEC3 proof denies a
+// wildcard expansion in a DNSSEC negative response. An error is returned when
+// the resulting name would exceed DOMAINNAME_MAX_LENGTH octets.
+func (d DomainName) WildcardName() (DomainName, error) {
+	star, err := NewLabel([]byte("*"))
+	if err != nil {
+		return DomainName{}, fmt.Errorf("cannot build wildcard name: %w", err)
+	}
+	labels := make([]Label, 0, 2+len(d.labels))
+	labels = append(labels, star)
+	labels = append(labels, d.significantLabels()...)
+	labels = append(labels, NewRootLabel())
+	wildcard, err := NewDomainNameFromLabel(labels)
+	if err != nil {
+		return DomainName{}, fmt.Errorf("cannot build wildcard name: %w", err)
+	}
+	if wildcard.Size() > DOMAINNAME_MAX_LENGTH {
+		return DomainName{}, fmt.Errorf("wildcard name *.%s exceeds %d octets", d, DOMAINNAME_MAX_LENGTH)
+	}
+	return wildcard, nil
+}
+
 type NameCompressionDB struct {
 	nameToPointer map[[DOMAINNAME_MAX_LENGTH]byte]uint16
 }
