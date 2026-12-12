@@ -58,6 +58,7 @@ Go ライブラリです。外部依存を持たず、標準ライブラリの�
 | NS       | `TYPE_NS` (2)    | `RecordNS`     |
 | CNAME    | `TYPE_CNAME` (5) | `RecordCNAME`  |
 | SOA      | `TYPE_SOA` (6)   | `RecordSOA`    |
+| NULL     | `TYPE_NULL` (10) | `RecordNULL`   |
 | PTR      | `TYPE_PTR` (12)  | `RecordPTR`    |
 | MX       | `TYPE_MX` (15)   | `RecordMX`     |
 | TXT      | `TYPE_TXT` (16)  | `RecordTXT`    |

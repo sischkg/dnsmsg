@@ -190,6 +190,7 @@ func NewNameCompressionDB() *NameCompressionDB
 | `TYPE_NS`(2) | `RecordNS` | `NewRecordNS`, `NewRecordNSFromString` |
 | `TYPE_CNAME`(5) | `RecordCNAME` | `NewRecordCNAME`, `…FromString` |
 | `TYPE_SOA`(6) | `RecordSOA` | `NewRecordSOA(mname,rname,serial,refresh,retry,expire,minimum)` |
+| `TYPE_NULL`(10) | `RecordNULL` | `NewRecordNULL(data)`, `NewRecordNULLFromString`（RFC 3597 `\# len hex` のみ） |
 | `TYPE_PTR`(12) | `RecordPTR` | `NewRecordPTR`, `…FromString` |
 | `TYPE_MX`(15) | `RecordMX` | `NewRecordMX(pref, exchange)` |
 | `TYPE_TXT`(16) | `RecordTXT` | `NewRecordTXT(strs ...[]byte)`, `…FromString` |
