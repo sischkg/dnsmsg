@@ -31,13 +31,22 @@ func buildNSEC3Zone(t *testing.T) Zone {
 	return z
 }
 
-// computeNSEC3HashSHA1 はテスト用の NSEC3 ハッシュ計算（SHA-1, 1 iteration）
-func computeNSEC3HashSHA1(name DomainName, salt []byte) []byte {
+// computeNSEC3HashSHA1 はテスト用の独立した NSEC3 ハッシュ計算（SHA-1）。
+// RFC 5155 §5 の IH(salt, name, iterations) を返す（IH(0)=SHA-1(name||salt)
+// を基点に salt を付けて iterations 回追加適用）。
+func computeNSEC3HashSHA1(name DomainName, salt []byte, iterations uint16) []byte {
 	nameWire := name.CanonicalWireFormat()
 	h := sha1.New()
 	h.Write(nameWire)
 	h.Write(salt)
-	return h.Sum(nil)
+	digest := h.Sum(nil)
+	for i := uint16(0); i < iterations; i++ {
+		h = sha1.New()
+		h.Write(digest)
+		h.Write(salt)
+		digest = h.Sum(nil)
+	}
+	return digest
 }
 
 func TestZoneSignNSEC3RSA(t *testing.T) {
@@ -344,7 +353,7 @@ func TestZoneSignNSEC3Chain(t *testing.T) {
 	}
 	var hashed []hashedName
 	for _, plain := range []DomainName{a, b, origin} {
-		hash := computeNSEC3HashSHA1(plain, salt)
+		hash := computeNSEC3HashSHA1(plain, salt, 1)
 		owner, err := nsec3OwnerName(hash, origin)
 		if err != nil {
 			t.Fatalf("nsec3OwnerName() error = %v", err)
@@ -372,7 +381,7 @@ func TestZoneSignNSEC3Chain(t *testing.T) {
 
 	// 各 NSEC3 の Types に適切なタイプが含まれていること（オーナー名で引く）
 	ownerOf := func(plain DomainName) string {
-		h := computeNSEC3HashSHA1(plain, salt)
+		h := computeNSEC3HashSHA1(plain, salt, 1)
 		owner, _ := nsec3OwnerName(h, origin)
 		return owner.String()
 	}
@@ -461,21 +470,31 @@ func TestNSEC3Hash(t *testing.T) {
 	name := testDomainName(t, "www.example.com.")
 	salt := []byte{0x01, 0x02}
 
-	// 1 iteration
-	hash1 := nsec3Hash(name, salt, 1)
-	if len(hash1) != 20 {
-		t.Errorf("nsec3Hash() len = %d, want 20 (SHA-1)", len(hash1))
+	// iterations = 0 は IH(0) = SHA-1(name || salt) の 1 回適用（RFC 5155 §5）
+	hash0 := nsec3Hash(name, salt, 0)
+	if len(hash0) != 20 {
+		t.Errorf("nsec3Hash() len = %d, want 20 (SHA-1)", len(hash0))
 	}
-
-	// 手動計算と比較
 	nameWire := name.CanonicalWireFormat()
 	h := sha1.New()
 	h.Write(nameWire)
 	h.Write(salt)
-	wantHash := h.Sum(nil)
+	wantIH0 := h.Sum(nil)
+	if !bytes.Equal(hash0, wantIH0) {
+		t.Errorf("nsec3Hash(…, 0) = %x, want IH(0) %x", hash0, wantIH0)
+	}
 
-	if !bytes.Equal(hash1, wantHash) {
-		t.Errorf("nsec3Hash() = %x, want %x", hash1, wantHash)
+	// iterations = 1 は IH(1) = SHA-1(IH(0) || salt)。IH(0) とは異なる。
+	hash1 := nsec3Hash(name, salt, 1)
+	h = sha1.New()
+	h.Write(wantIH0)
+	h.Write(salt)
+	wantIH1 := h.Sum(nil)
+	if !bytes.Equal(hash1, wantIH1) {
+		t.Errorf("nsec3Hash(…, 1) = %x, want IH(1) %x", hash1, wantIH1)
+	}
+	if bytes.Equal(hash0, hash1) {
+		t.Errorf("nsec3Hash() 0 iter and 1 iter should produce different hashes")
 	}
 
 	// 2 iterations は 1 iteration と異なるハッシュになる

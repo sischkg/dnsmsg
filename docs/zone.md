@@ -241,7 +241,7 @@ func (z Zone) SignNSEC3(signer crypto.Signer, algorithm uint8, keyTag uint16, si
 | `expiration` | `uint32` | 署名有効期限（Unix秒、0なら無期限） |
 | `hashAlgorithm` | `uint8` | NSEC3 ハッシュアルゴリズム（`HashAlgorithmSHA1` = 1） |
 | `flags` | `uint8` | NSEC3 フラグ（`FlagOptOut` = 0x01、オプトアウト） |
-| `iterations` | `uint16` | ハッシュ反復回数（RFC 9276 は 0 を推奨。0 も受理する） |
+| `iterations` | `uint16` | 追加ハッシュ反復回数。RFC 5155 §5 の `IH(salt, name, iterations)` を計算する（`iterations=0` は SHA-1 を 1 回、`N` は `N+1` 回適用）。RFC 9276 は 0 を推奨。0 も受理する |
 | `salt` | `[]byte` | ソルト値（空スライス可） |
 
 ### 戻り値

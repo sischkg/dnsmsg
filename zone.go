@@ -333,22 +333,25 @@ func (z Zone) DefaultTTLClass() ResourceClass {
 // nsec3Hash は RFC 5155 Section 5 に従ってドメイン名の NSEC3 ハッシュを
 // 計算する。
 //
-//	H(0) = SHA-1(canonical_name || salt)
-//	H(i) = SHA-1(H(i-1) || salt) for i = 1 to iterations-1
+//	IH(0) = SHA-1(canonical_name || salt)
+//	IH(k) = SHA-1(IH(k-1) || salt) for k = 1 to iterations
 //
+// 返す値は IH(iterations)、すなわち iterations が 0 なら SHA-1 を 1 回、
+// iterations が N なら SHA-1 を N+1 回適用した結果である（iterations は
+// IH(0) の「後に」追加で回す回数で、NSEC3 の Iterations フィールドそのもの）。
 // canonical_name は小文字・圧縮なしのワイヤフォーマット（DomainName.
 // CanonicalWireFormat）を使用する。
 func nsec3Hash(name DomainName, salt []byte, iterations uint16) []byte {
 	nameWire := name.CanonicalWireFormat()
 
-	// H(0) = SHA-1(name || salt)
+	// IH(0) = SHA-1(name || salt)
 	h := sha1.New()
 	h.Write(nameWire)
 	h.Write(salt)
 	digest := h.Sum(nil)
 
-	// H(i) = SHA-1(H(i-1) || salt) for remaining iterations
-	for i := uint16(1); i < iterations; i++ {
+	// IH(k) = SHA-1(IH(k-1) || salt) を iterations 回追加で適用する
+	for i := uint16(0); i < iterations; i++ {
 		h = sha1.New()
 		h.Write(digest)
 		h.Write(salt)
