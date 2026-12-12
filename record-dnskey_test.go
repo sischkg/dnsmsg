@@ -239,10 +239,12 @@ func TestNewRecordDNSKEYFromString(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "invalid format - extra spaces",
+			// Master files allow arbitrary white space between fields, so
+			// extra spaces are tolerated (fix request #5 reads such files).
+			name:    "extra spaces tolerated",
 			input:   "256  3 5 dGVzdA",
-			want:    RecordDNSKEY{},
-			wantErr: true,
+			want:    NewRecordDNSKEY(256, 3, 5, []byte{'t', 'e', 's', 't'}),
+			wantErr: false,
 		},
 	}
 

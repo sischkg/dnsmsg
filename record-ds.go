@@ -4,8 +4,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strconv"
+	"strings"
 )
 
 // RecordDS represents a DS (Delegation Signer) record per RFC 4034 Section 5.1
@@ -105,32 +105,35 @@ func NewRecordDS(keyTag uint16, algorithm uint8, digestType uint8, digest []byte
 // NewRecordDSFromString parses a DS record from presentation format string
 // Format: <key-tag> <algorithm> <digest-type> <hex-digest>
 func NewRecordDSFromString(s string) (RecordDS, error) {
-	pattern := regexp.MustCompile(`^(\d+) (\d+) (\d+) ([0-9a-fA-F:]+)$`)
-	matched := pattern.FindStringSubmatch(s)
-	if matched == nil {
+	// Fields: key-tag algorithm digest-type hex-digest.  The digest is the
+	// rest of the line: a dnssec-signzone master file wraps it across several
+	// tokens inside a ( ) group, so trailing tokens are concatenated (and any
+	// colons removed) before decoding.
+	fields := strings.Fields(s)
+	if len(fields) < 4 {
 		return RecordDS{}, fmt.Errorf(`invalid DS record format "%s"`, s)
 	}
 
-	keyTag, err := strconv.ParseUint(matched[1], 10, 16)
+	keyTag, err := strconv.ParseUint(fields[0], 10, 16)
 	if err != nil {
-		return RecordDS{}, fmt.Errorf(`invalid key tag "%s"`, matched[1])
+		return RecordDS{}, fmt.Errorf(`invalid key tag "%s"`, fields[0])
 	}
 
-	algorithm, err := strconv.ParseUint(matched[2], 10, 8)
+	algorithm, err := strconv.ParseUint(fields[1], 10, 8)
 	if err != nil {
-		return RecordDS{}, fmt.Errorf(`invalid algorithm "%s"`, matched[2])
+		return RecordDS{}, fmt.Errorf(`invalid algorithm "%s"`, fields[1])
 	}
 
-	digestType, err := strconv.ParseUint(matched[3], 10, 8)
+	digestType, err := strconv.ParseUint(fields[2], 10, 8)
 	if err != nil {
-		return RecordDS{}, fmt.Errorf(`invalid digest type "%s"`, matched[3])
+		return RecordDS{}, fmt.Errorf(`invalid digest type "%s"`, fields[2])
 	}
 
-	// Parse hex digest (with optional colons)
-	hexDigest := regexp.MustCompile(`:`).ReplaceAllString(matched[4], "")
+	// Parse hex digest (with optional colons), joining any wrapped tokens.
+	hexDigest := strings.ReplaceAll(strings.Join(fields[3:], ""), ":", "")
 	digest, err := hexDecode(hexDigest)
 	if err != nil {
-		return RecordDS{}, fmt.Errorf(`invalid digest "%s"`, matched[4])
+		return RecordDS{}, fmt.Errorf(`invalid digest "%s"`, strings.Join(fields[3:], " "))
 	}
 
 	return RecordDS{

@@ -3,8 +3,9 @@ package dnsmsg
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strconv"
+	"strings"
+	"time"
 )
 
 // RecordRRSIG represents an RRSIG (Resource Record Signature) record per RFC 4034 Section 5.1
@@ -149,14 +150,16 @@ func NewRecordRRSIG(typeCovered uint16, algorithm uint8, labels uint8, origTTL u
 // NewRecordRRSIGFromString parses an RRSIG record from presentation format string
 // Format: <type-covered> <algorithm> <labels> <orig-ttl> <expiration> <inception> <key-tag> <signers-name> <base64-signature>
 func NewRecordRRSIGFromString(s string) (RecordRRSIG, error) {
-	// Split by spaces, but handle domain name carefully
-	pattern := regexp.MustCompile(`^(\S+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\S+) (\S+)$`)
-	matched := pattern.FindStringSubmatch(s)
-	if matched == nil {
+	// Fields: type-covered algorithm labels orig-ttl expiration inception
+	// key-tag signers-name base64-signature.  The signature is the rest of the
+	// line: a dnssec-signzone master file wraps it across several tokens inside
+	// a ( ) group, so any trailing tokens are concatenated before decoding.
+	fields := strings.Fields(s)
+	if len(fields) < 9 {
 		return RecordRRSIG{}, fmt.Errorf(`invalid RRSIG record format "%s"`, s)
 	}
 
-	typeCoveredStr := matched[1]
+	typeCoveredStr := fields[0]
 	var typeCovered uint16
 	// Try to parse as number first
 	if tc, err := strconv.ParseUint(typeCoveredStr, 10, 16); err == nil {
@@ -170,44 +173,44 @@ func NewRecordRRSIGFromString(s string) (RecordRRSIG, error) {
 		typeCovered = uint16(t)
 	}
 
-	algorithm, err := strconv.ParseUint(matched[2], 10, 8)
+	algorithm, err := strconv.ParseUint(fields[1], 10, 8)
 	if err != nil {
-		return RecordRRSIG{}, fmt.Errorf(`invalid algorithm "%s"`, matched[2])
+		return RecordRRSIG{}, fmt.Errorf(`invalid algorithm "%s"`, fields[1])
 	}
 
-	labels, err := strconv.ParseUint(matched[3], 10, 8)
+	labels, err := strconv.ParseUint(fields[2], 10, 8)
 	if err != nil {
-		return RecordRRSIG{}, fmt.Errorf(`invalid labels "%s"`, matched[3])
+		return RecordRRSIG{}, fmt.Errorf(`invalid labels "%s"`, fields[2])
 	}
 
-	origTTL, err := strconv.ParseUint(matched[4], 10, 32)
+	origTTL, err := strconv.ParseUint(fields[3], 10, 32)
 	if err != nil {
-		return RecordRRSIG{}, fmt.Errorf(`invalid orig-ttl "%s"`, matched[4])
+		return RecordRRSIG{}, fmt.Errorf(`invalid orig-ttl "%s"`, fields[3])
 	}
 
-	expiration, err := strconv.ParseUint(matched[5], 10, 32)
+	expiration, err := parseRRSIGTime(fields[4])
 	if err != nil {
-		return RecordRRSIG{}, fmt.Errorf(`invalid expiration "%s"`, matched[5])
+		return RecordRRSIG{}, fmt.Errorf(`invalid expiration "%s"`, fields[4])
 	}
 
-	inception, err := strconv.ParseUint(matched[6], 10, 32)
+	inception, err := parseRRSIGTime(fields[5])
 	if err != nil {
-		return RecordRRSIG{}, fmt.Errorf(`invalid inception "%s"`, matched[6])
+		return RecordRRSIG{}, fmt.Errorf(`invalid inception "%s"`, fields[5])
 	}
 
-	keyTag, err := strconv.ParseUint(matched[7], 10, 16)
+	keyTag, err := strconv.ParseUint(fields[6], 10, 16)
 	if err != nil {
-		return RecordRRSIG{}, fmt.Errorf(`invalid key-tag "%s"`, matched[7])
+		return RecordRRSIG{}, fmt.Errorf(`invalid key-tag "%s"`, fields[6])
 	}
 
-	signersName, err := NewDomainNameFromString(matched[8])
+	signersName, err := NewDomainNameFromString(fields[7])
 	if err != nil {
-		return RecordRRSIG{}, fmt.Errorf(`invalid signers-name "%s"`, matched[8])
+		return RecordRRSIG{}, fmt.Errorf(`invalid signers-name "%s"`, fields[7])
 	}
 
-	signature, err := decodeBase64(matched[9])
+	signature, err := decodeBase64(strings.Join(fields[8:], ""))
 	if err != nil {
-		return RecordRRSIG{}, fmt.Errorf(`invalid signature "%s"`, matched[9])
+		return RecordRRSIG{}, fmt.Errorf(`invalid signature "%s"`, strings.Join(fields[8:], " "))
 	}
 
 	return RecordRRSIG{
@@ -221,6 +224,34 @@ func NewRecordRRSIGFromString(s string) (RecordRRSIG, error) {
 		SignersName: signersName,
 		Signature:   signature,
 	}, nil
+}
+
+// parseRRSIGTime parses an RRSIG Signature Inception/Expiration field in either
+// of the two forms RFC 4034 Section 3.2 allows: a 14-digit YYYYMMDDHHmmSS value
+// in UTC (the dnssec-signzone default), or a decimal count of seconds since the
+// Unix epoch.  Both yield the same unsigned 32-bit wire value.
+func parseRRSIGTime(s string) (uint32, error) {
+	if len(s) == 14 && isAllDigits(s) {
+		t, err := time.Parse("20060102150405", s)
+		if err != nil {
+			return 0, fmt.Errorf("invalid YYYYMMDDHHmmSS time %q: %w", s, err)
+		}
+		return uint32(t.UTC().Unix()), nil
+	}
+	v, err := strconv.ParseUint(s, 10, 32)
+	if err != nil {
+		return 0, err
+	}
+	return uint32(v), nil
+}
+
+func isAllDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return len(s) > 0
 }
 
 // ParseRecordRRSIG parses an RRSIG record from wire format. The signature is

@@ -3,8 +3,8 @@ package dnsmsg
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strconv"
+	"strings"
 )
 
 // RecordDNSKEY represents a DNSKEY record per RFC 4034 Section 5.1
@@ -91,30 +91,33 @@ func NewRecordDNSKEY(flags uint16, protocol uint8, algorithm uint8, publicKey []
 // NewRecordDNSKEYFromString parses a DNSKEY record from presentation format string
 // Format: <flags> <protocol> <algorithm> <base64-public-key>
 func NewRecordDNSKEYFromString(s string) (RecordDNSKEY, error) {
-	pattern := regexp.MustCompile(`^(\d+) (\d+) (\d+) (\S+)$`)
-	matched := pattern.FindStringSubmatch(s)
-	if matched == nil {
+	// Fields: flags protocol algorithm base64-public-key.  The public key is
+	// the rest of the line: a dnssec-signzone master file wraps it across
+	// several tokens inside a ( ) group, so trailing tokens are concatenated
+	// before decoding.
+	fields := strings.Fields(s)
+	if len(fields) < 4 {
 		return RecordDNSKEY{}, fmt.Errorf(`invalid DNSKEY record format "%s"`, s)
 	}
 
-	flags, err := strconv.ParseUint(matched[1], 10, 16)
+	flags, err := strconv.ParseUint(fields[0], 10, 16)
 	if err != nil {
-		return RecordDNSKEY{}, fmt.Errorf(`invalid flags "%s"`, matched[1])
+		return RecordDNSKEY{}, fmt.Errorf(`invalid flags "%s"`, fields[0])
 	}
 
-	protocol, err := strconv.ParseUint(matched[2], 10, 8)
+	protocol, err := strconv.ParseUint(fields[1], 10, 8)
 	if err != nil {
-		return RecordDNSKEY{}, fmt.Errorf(`invalid protocol "%s"`, matched[2])
+		return RecordDNSKEY{}, fmt.Errorf(`invalid protocol "%s"`, fields[1])
 	}
 
-	algorithm, err := strconv.ParseUint(matched[3], 10, 8)
+	algorithm, err := strconv.ParseUint(fields[2], 10, 8)
 	if err != nil {
-		return RecordDNSKEY{}, fmt.Errorf(`invalid algorithm "%s"`, matched[3])
+		return RecordDNSKEY{}, fmt.Errorf(`invalid algorithm "%s"`, fields[2])
 	}
 
-	publicKey, err := decodeBase64(matched[4])
+	publicKey, err := decodeBase64(strings.Join(fields[3:], ""))
 	if err != nil {
-		return RecordDNSKEY{}, fmt.Errorf(`invalid public key "%s"`, matched[4])
+		return RecordDNSKEY{}, fmt.Errorf(`invalid public key "%s"`, strings.Join(fields[3:], " "))
 	}
 
 	return RecordDNSKEY{

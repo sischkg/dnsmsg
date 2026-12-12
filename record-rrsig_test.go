@@ -230,10 +230,12 @@ func TestNewRecordRRSIGFromString(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "invalid format - extra spaces",
+			// Master files allow arbitrary white space between fields, so
+			// extra spaces are tolerated (fix request #5 reads such files).
+			name:    "extra spaces tolerated",
 			input:   "1  5 3 3600 1700000000 1690000000 12345 ns1.example.com. qrvM3e7/AQI",
-			want:    RecordRRSIG{},
-			wantErr: true,
+			want:    NewRecordRRSIG(1, 5, 3, 3600, 1700000000, 1690000000, 12345, testDomainName(t, "ns1.example.com"), []byte{0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x01, 0x02}),
+			wantErr: false,
 		},
 		{
 			name:    "invalid format - invalid signers name",
