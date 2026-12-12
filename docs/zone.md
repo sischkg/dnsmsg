@@ -32,6 +32,34 @@ func ResourceRecordsToZone(origin DomainName, defaultTTL uint32, records []Resou
 
 `[]ResourceRecord` のリストから Zone を構築します。同じ (Name, Class, Type) のレコードは同じ RRSet にグループ化され、各 RRSet の TTL は `defaultTTL` で上書きされます。
 
+## ゾーンファイル（マスターファイル形式）の読み込み
+
+`Zone.String()` の逆処理として、RFC 1035 §5 のマスターファイル（ゾーンファイル）をパースして `Zone` を返します（`zonefile.go`）。
+
+| API | 説明 |
+|-----|------|
+| `ParseZone(r io.Reader, origin DomainName, defaultTTL uint32) (Zone, error)` | `r` からゾーンファイルを読み `Zone` を返す。`origin`/`defaultTTL` は既定値で、ファイル内の `$ORIGIN`/`$TTL` があればそれが優先 |
+| `ReadZoneFile(path string, origin DomainName, defaultTTL uint32) (Zone, error)` | ローカルファイルから同様に読み込む。エラーはパスで wrap される |
+
+対応構文（BIND / NSD 共通のサブセット）:
+- `;` コメント・空行
+- ディレクティブ `$ORIGIN` / `$TTL`
+- `@`（現在の origin）、相対オーナー名の origin 補完、行頭空白によるオーナー名の継承
+- フィールド順 `[owner] [TTL] [class] <type> <rdata>` と `[owner] [class] [TTL] …` の双方
+- 括弧 `( )` による複数行 RDATA
+- `"..."` 文字列と `\` / `\DDD` エスケープ
+- TTL の単一単位サフィックス `s`/`m`/`h`/`d`/`w`（例 `1h`、`2d`、`1w`）
+- RFC 3597 一般形式 `\# <len> <hex>`（`\#` で始まれば型既知でも `RecordRaw`）
+
+v1 の制限:
+- `$INCLUDE` は**エラー**（解決しない）、`$GENERATE` は非対応
+- 複合 TTL（`1w12h`）はエラー
+- `defaultTTL` 引数 0 は「未設定」の意味。TTL も `$TTL` も無ければ行番号付きエラー
+- **RDATA 中のドメイン名は絶対名として解釈**される（各 `NewRecordXXXFromString` が処理するため）。RDATA の名前は FQDN（末尾ドット付き）で書くこと。オーナー名のみ origin で補完される
+- レコードは初出順に RRSet へグループ化され、RRSet の TTL は**最初のレコードの TTL**を採用（`ResourceRecordsToZone` は使わない。あれが TTL を上書きするため）
+
+エラーは発生行の行番号付きで返されます。
+
 ## 正規ワイヤフォーマット
 
 `CanonicalWireFormat` は各 RRSet を RFC 4034 Section 6.2 に従って正規化し、RRSet 自体をオーナー名とタイプの順でソートして出力します。オーナー名の順序は RFC 4034 Section 6.1 の canonical DNS name order（右端のラベルから比較する順序）で、`DomainName.CompareCanonicalOrder()` がその順序を実装しています。ラベル数が少ない名前ほど先になるため、ゾーンの Origin が常に最初の RRSet になります。これはゾーン転送（AXFR）の形式に準拠しています。
