@@ -80,6 +80,9 @@ Go ライブラリです。外部依存を持たず、標準ライブラリの�
 | ファイル | 内容 |
 |----------|------|
 | [index.md](index.md) | 本ページ。パッケージの概要、クイックスタート、主要な型の一覧 |
+| [getting-started.md](getting-started.md) | はじめの一歩（インストール、最小のクエリ送信・パース・構築の例） |
+| [usage.md](usage.md) | タスク別の詳細な使い方（メッセージ・レコード・EDNS・送信・ゾーン・DNSSEC・TSIG ほか） |
+| [api-reference.md](api-reference.md) | 公開 API の網羅的な一覧（定数・型・関数・メソッド） |
 | [dnssec.md](dnssec.md) | DNSSEC 鍵ファイル（BIND dnssec-keygen 生成）の読み込み（`.key` / `.private`）、公開鍵・署名鍵の構築（NewDNSSECPublicKey / NewDNSSECSigner）、DNSKEY キータグの計算、鍵ファイル名（K\<name\>+\<alg\>+\<tag\>）の解析（NewDNSSECKeyFileNameFromString） |
 | [rrset.md](rrset.md) | RRSet と DNSSEC 署名（正規ワイヤフォーマット、SignRRSet、署名鍵とキータグの準備、SupportedDNSSECAlgorithms） |
 | [zone.md](zone.md) | DNS ゾーン管理（Zone 構造体、RRSet コレクション、ResourceRecordsToZone） |
