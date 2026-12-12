@@ -16,6 +16,10 @@ go get github.com/sischkg/dnsmsg
 
 ## クイックスタート
 
+より丁寧な導入は [docs/getting-started.md](docs/getting-started.md)、タスク別の詳しい使い方は
+[docs/usage.md](docs/usage.md)、公開 API の一覧は [docs/api-reference.md](docs/api-reference.md)
+を参照してください。
+
 ### クエリを送る
 
 ```go
@@ -145,6 +149,9 @@ go build -o dq ./cmd/dq
 
 | ファイル | 内容 |
 |----------|------|
+| [docs/getting-started.md](docs/getting-started.md) | はじめの一歩（インストール、最小のクエリ送信・パース・構築の例） |
+| [docs/usage.md](docs/usage.md) | タスク別の詳細な使い方（メッセージ・レコード・EDNS・送信・ゾーン・DNSSEC・TSIG ほか） |
+| [docs/api-reference.md](docs/api-reference.md) | 公開 API の網羅的な一覧（定数・型・関数・メソッド） |
 | [docs/index.md](docs/index.md) | パッケージの概要、API の詳細、主要な型の一覧 |
 | [docs/edns.md](docs/edns.md) | EDNS(0) / OPT レコードと EDNS option |
 | [docs/tsig.md](docs/tsig.md) | TSIG による署名と検証（RFC 8945） |
