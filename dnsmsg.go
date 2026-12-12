@@ -78,12 +78,31 @@ const (
 	TYPE_NULL       ResourceType = 10
 	TYPE_HINFO      ResourceType = 13
 	TYPE_MX         ResourceType = 15
+	TYPE_RP         ResourceType = 17
+	TYPE_AFSDB      ResourceType = 18
 	TYPE_TXT        ResourceType = 16
 	TYPE_LOC        ResourceType = 29
 	TYPE_SRV        ResourceType = 33
+	TYPE_KX         ResourceType = 36
+	TYPE_CERT       ResourceType = 37
 	TYPE_NAPTR      ResourceType = 35
+	TYPE_APL        ResourceType = 42
+	TYPE_IPSECKEY   ResourceType = 45
 	TYPE_SSHFP      ResourceType = 44
+	TYPE_DHCID      ResourceType = 49
+	TYPE_SMIMEA     ResourceType = 53
+	TYPE_HIP        ResourceType = 55
+	TYPE_CDS        ResourceType = 59
+	TYPE_CDNSKEY    ResourceType = 60
+	TYPE_OPENPGPKEY ResourceType = 61
 	TYPE_CSYNC      ResourceType = 62
+	TYPE_ZONEMD     ResourceType = 63
+	TYPE_NID        ResourceType = 104
+	TYPE_L32        ResourceType = 105
+	TYPE_L64        ResourceType = 106
+	TYPE_LP         ResourceType = 107
+	TYPE_EUI48      ResourceType = 108
+	TYPE_EUI64      ResourceType = 109
 	TYPE_URI        ResourceType = 256
 	TYPE_CAA        ResourceType = 257
 	TYPE_AAAA       ResourceType = 28
@@ -130,6 +149,44 @@ func (t ResourceType) String() string {
 		return "SSHFP"
 	case TYPE_CSYNC:
 		return "CSYNC"
+	case TYPE_RP:
+		return "RP"
+	case TYPE_AFSDB:
+		return "AFSDB"
+	case TYPE_KX:
+		return "KX"
+	case TYPE_CERT:
+		return "CERT"
+	case TYPE_APL:
+		return "APL"
+	case TYPE_IPSECKEY:
+		return "IPSECKEY"
+	case TYPE_DHCID:
+		return "DHCID"
+	case TYPE_SMIMEA:
+		return "SMIMEA"
+	case TYPE_HIP:
+		return "HIP"
+	case TYPE_CDS:
+		return "CDS"
+	case TYPE_CDNSKEY:
+		return "CDNSKEY"
+	case TYPE_OPENPGPKEY:
+		return "OPENPGPKEY"
+	case TYPE_ZONEMD:
+		return "ZONEMD"
+	case TYPE_NID:
+		return "NID"
+	case TYPE_L32:
+		return "L32"
+	case TYPE_L64:
+		return "L64"
+	case TYPE_LP:
+		return "LP"
+	case TYPE_EUI48:
+		return "EUI48"
+	case TYPE_EUI64:
+		return "EUI64"
 	case TYPE_URI:
 		return "URI"
 	case TYPE_CAA:
@@ -204,6 +261,44 @@ func NewType(s string) (ResourceType, error) {
 		return TYPE_SSHFP, nil
 	case "CSYNC":
 		return TYPE_CSYNC, nil
+	case "RP":
+		return TYPE_RP, nil
+	case "AFSDB":
+		return TYPE_AFSDB, nil
+	case "KX":
+		return TYPE_KX, nil
+	case "CERT":
+		return TYPE_CERT, nil
+	case "APL":
+		return TYPE_APL, nil
+	case "IPSECKEY":
+		return TYPE_IPSECKEY, nil
+	case "DHCID":
+		return TYPE_DHCID, nil
+	case "SMIMEA":
+		return TYPE_SMIMEA, nil
+	case "HIP":
+		return TYPE_HIP, nil
+	case "CDS":
+		return TYPE_CDS, nil
+	case "CDNSKEY":
+		return TYPE_CDNSKEY, nil
+	case "OPENPGPKEY":
+		return TYPE_OPENPGPKEY, nil
+	case "ZONEMD":
+		return TYPE_ZONEMD, nil
+	case "NID":
+		return TYPE_NID, nil
+	case "L32":
+		return TYPE_L32, nil
+	case "L64":
+		return TYPE_L64, nil
+	case "LP":
+		return TYPE_LP, nil
+	case "EUI48":
+		return TYPE_EUI48, nil
+	case "EUI64":
+		return TYPE_EUI64, nil
 	case "URI":
 		return TYPE_URI, nil
 	case "CAA":
@@ -515,6 +610,44 @@ func (rr *ResourceRecord) unmarshalRData(data json.RawMessage) error {
 		rdata = new(RecordURI)
 	case TYPE_CAA:
 		rdata = new(RecordCAA)
+	case TYPE_RP:
+		rdata = new(RecordRP)
+	case TYPE_AFSDB:
+		rdata = new(RecordAFSDB)
+	case TYPE_KX:
+		rdata = new(RecordKX)
+	case TYPE_CERT:
+		rdata = new(RecordCERT)
+	case TYPE_APL:
+		rdata = new(RecordAPL)
+	case TYPE_IPSECKEY:
+		rdata = new(RecordIPSECKEY)
+	case TYPE_DHCID:
+		rdata = new(RecordDHCID)
+	case TYPE_SMIMEA:
+		rdata = new(RecordSMIMEA)
+	case TYPE_HIP:
+		rdata = new(RecordHIP)
+	case TYPE_CDS:
+		rdata = new(RecordCDS)
+	case TYPE_CDNSKEY:
+		rdata = new(RecordCDNSKEY)
+	case TYPE_OPENPGPKEY:
+		rdata = new(RecordOPENPGPKEY)
+	case TYPE_ZONEMD:
+		rdata = new(RecordZONEMD)
+	case TYPE_NID:
+		rdata = new(RecordNID)
+	case TYPE_L32:
+		rdata = new(RecordL32)
+	case TYPE_L64:
+		rdata = new(RecordL64)
+	case TYPE_LP:
+		rdata = new(RecordLP)
+	case TYPE_EUI48:
+		rdata = new(RecordEUI48)
+	case TYPE_EUI64:
+		rdata = new(RecordEUI64)
 	case TYPE_SOA:
 		rdata = new(RecordSOA)
 	case TYPE_AAAA:
@@ -672,6 +805,44 @@ func ParseResourceRecord(w WireFormat, begin uint32) (rr ResourceRecord, end uin
 		rr.RData, _, err = ParseRecordURI(w, p, end)
 	case TYPE_CAA:
 		rr.RData, _, err = ParseRecordCAA(w, p, end)
+	case TYPE_RP:
+		rr.RData, _, err = ParseRecordRP(w, p)
+	case TYPE_AFSDB:
+		rr.RData, _, err = ParseRecordAFSDB(w, p)
+	case TYPE_KX:
+		rr.RData, _, err = ParseRecordKX(w, p)
+	case TYPE_CERT:
+		rr.RData, _, err = ParseRecordCERT(w, p, end)
+	case TYPE_APL:
+		rr.RData, _, err = ParseRecordAPL(w, p, end)
+	case TYPE_IPSECKEY:
+		rr.RData, _, err = ParseRecordIPSECKEY(w, p, end)
+	case TYPE_DHCID:
+		rr.RData, _, err = ParseRecordDHCID(w, p, end)
+	case TYPE_SMIMEA:
+		rr.RData, _, err = ParseRecordSMIMEA(w, p, end)
+	case TYPE_HIP:
+		rr.RData, _, err = ParseRecordHIP(w, p, end)
+	case TYPE_CDS:
+		rr.RData, _, err = ParseRecordCDS(w, p, end)
+	case TYPE_CDNSKEY:
+		rr.RData, _, err = ParseRecordCDNSKEY(w, p, end)
+	case TYPE_OPENPGPKEY:
+		rr.RData, _, err = ParseRecordOPENPGPKEY(w, p, end)
+	case TYPE_ZONEMD:
+		rr.RData, _, err = ParseRecordZONEMD(w, p, end)
+	case TYPE_NID:
+		rr.RData, _, err = ParseRecordNID(w, p)
+	case TYPE_L32:
+		rr.RData, _, err = ParseRecordL32(w, p)
+	case TYPE_L64:
+		rr.RData, _, err = ParseRecordL64(w, p)
+	case TYPE_LP:
+		rr.RData, _, err = ParseRecordLP(w, p)
+	case TYPE_EUI48:
+		rr.RData, _, err = ParseRecordEUI48(w, p, end)
+	case TYPE_EUI64:
+		rr.RData, _, err = ParseRecordEUI64(w, p, end)
 	case TYPE_SOA:
 		rr.RData, _, err = ParseRecordSOA(w, p)
 	case TYPE_AAAA:

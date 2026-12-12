@@ -83,6 +83,25 @@ Go ライブラリです。外部依存を持たず、標準ライブラリの�
 | TKEY     | `TYPE_TKEY` (249)| `RecordTKEY`   |
 | URI      | `TYPE_URI` (256) | `RecordURI`    |
 | CAA      | `TYPE_CAA` (257) | `RecordCAA`    |
+| RP       | `TYPE_RP` (17)   | `RecordRP`     |
+| AFSDB    | `TYPE_AFSDB` (18)| `RecordAFSDB`  |
+| KX       | `TYPE_KX` (36)   | `RecordKX`     |
+| CERT     | `TYPE_CERT` (37) | `RecordCERT`   |
+| APL      | `TYPE_APL` (42)  | `RecordAPL`    |
+| IPSECKEY | `TYPE_IPSECKEY` (45)| `RecordIPSECKEY` |
+| DHCID    | `TYPE_DHCID` (49)| `RecordDHCID`  |
+| SMIMEA   | `TYPE_SMIMEA` (53)| `RecordSMIMEA` |
+| HIP      | `TYPE_HIP` (55)  | `RecordHIP`    |
+| CDS      | `TYPE_CDS` (59)  | `RecordCDS`    |
+| CDNSKEY  | `TYPE_CDNSKEY` (60)| `RecordCDNSKEY` |
+| OPENPGPKEY | `TYPE_OPENPGPKEY` (61)| `RecordOPENPGPKEY` |
+| ZONEMD   | `TYPE_ZONEMD` (63)| `RecordZONEMD` |
+| NID      | `TYPE_NID` (104) | `RecordNID`    |
+| L32      | `TYPE_L32` (105) | `RecordL32`    |
+| L64      | `TYPE_L64` (106) | `RecordL64`    |
+| LP       | `TYPE_LP` (107)  | `RecordLP`     |
+| EUI48    | `TYPE_EUI48` (108)| `RecordEUI48` |
+| EUI64    | `TYPE_EUI64` (109)| `RecordEUI64` |
 
 ## ドキュメント目次
 

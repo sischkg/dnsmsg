@@ -338,6 +338,44 @@ func rdataFromZoneString(typ ResourceType, s string) (RDATA, error) {
 		return NewRecordURIFromString(s)
 	case TYPE_CAA:
 		return NewRecordCAAFromString(s)
+	case TYPE_RP:
+		return NewRecordRPFromString(s)
+	case TYPE_AFSDB:
+		return NewRecordAFSDBFromString(s)
+	case TYPE_KX:
+		return NewRecordKXFromString(s)
+	case TYPE_CERT:
+		return NewRecordCERTFromString(s)
+	case TYPE_APL:
+		return NewRecordAPLFromString(s)
+	case TYPE_IPSECKEY:
+		return NewRecordIPSECKEYFromString(s)
+	case TYPE_DHCID:
+		return NewRecordDHCIDFromString(s)
+	case TYPE_SMIMEA:
+		return NewRecordSMIMEAFromString(s)
+	case TYPE_HIP:
+		return NewRecordHIPFromString(s)
+	case TYPE_CDS:
+		return NewRecordCDSFromString(s)
+	case TYPE_CDNSKEY:
+		return NewRecordCDNSKEYFromString(s)
+	case TYPE_OPENPGPKEY:
+		return NewRecordOPENPGPKEYFromString(s)
+	case TYPE_ZONEMD:
+		return NewRecordZONEMDFromString(s)
+	case TYPE_NID:
+		return NewRecordNIDFromString(s)
+	case TYPE_L32:
+		return NewRecordL32FromString(s)
+	case TYPE_L64:
+		return NewRecordL64FromString(s)
+	case TYPE_LP:
+		return NewRecordLPFromString(s)
+	case TYPE_EUI48:
+		return NewRecordEUI48FromString(s)
+	case TYPE_EUI64:
+		return NewRecordEUI64FromString(s)
 	case TYPE_AAAA:
 		return NewRecordAAAAFromString(s)
 	case TYPE_NSEC:

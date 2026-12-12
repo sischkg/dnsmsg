@@ -216,6 +216,25 @@ func NewNameCompressionDB() *NameCompressionDB
 | `TYPE_TSIG`(250) | `RecordTSIG` | `NewRecordTSIG(…)` |
 | `TYPE_URI`(256) | `RecordURI` | `NewRecordURI(priority, weight, target)`, `…FromString`（RFC 7553） |
 | `TYPE_CAA`(257) | `RecordCAA` | `NewRecordCAA(flags, tag, value)`, `…FromString`（RFC 8659） |
+| `TYPE_RP`(17) | `RecordRP` | `NewRecordRP(mbox, txt)`, `…FromString`（RFC 1183） |
+| `TYPE_AFSDB`(18) | `RecordAFSDB` | `NewRecordAFSDB(subtype, hostname)`, `…FromString`（RFC 1183） |
+| `TYPE_KX`(36) | `RecordKX` | `NewRecordKX(preference, exchanger)`, `…FromString`（RFC 2230） |
+| `TYPE_CERT`(37) | `RecordCERT` | `NewRecordCERT(type, keyTag, alg, cert)`, `…FromString`（RFC 4398） |
+| `TYPE_APL`(42) | `RecordAPL` | `NewRecordAPL(items...)`, `…FromString`（RFC 3123、`APLItem`） |
+| `TYPE_IPSECKEY`(45) | `RecordIPSECKEY` | `NewRecordIPSECKEYFromString`（RFC 4025、gateway 型分岐） |
+| `TYPE_DHCID`(49) | `RecordDHCID` | `NewRecordDHCID(data)`, `…FromString`（RFC 4701、base64） |
+| `TYPE_SMIMEA`(53) | `RecordSMIMEA` | `NewRecordSMIMEA(usage, selector, matchingType, data)`, `…FromString`（RFC 8162、TLSA 同形式） |
+| `TYPE_HIP`(55) | `RecordHIP` | `NewRecordHIP(alg, hit, publicKey, rendezvous)`, `…FromString`（RFC 8005） |
+| `TYPE_CDS`(59) | `RecordCDS` | `NewRecordCDS(keyTag, alg, digestType, digest)`, `…FromString`（RFC 7344、DS 同形式） |
+| `TYPE_CDNSKEY`(60) | `RecordCDNSKEY` | `NewRecordCDNSKEY(flags, proto, alg, pubkey)`, `…FromString`（RFC 7344、DNSKEY 同形式） |
+| `TYPE_OPENPGPKEY`(61) | `RecordOPENPGPKEY` | `NewRecordOPENPGPKEY(publicKey)`, `…FromString`（RFC 7929、base64） |
+| `TYPE_ZONEMD`(63) | `RecordZONEMD` | `NewRecordZONEMD(serial, scheme, hashAlgo, digest)`, `…FromString`（RFC 8976） |
+| `TYPE_NID`(104) | `RecordNID` | `NewRecordNID(pref, nodeID)`, `…FromString`（RFC 6742） |
+| `TYPE_L32`(105) | `RecordL32` | `NewRecordL32(pref, locator)`, `…FromString`（RFC 6742） |
+| `TYPE_L64`(106) | `RecordL64` | `NewRecordL64(pref, locator)`, `…FromString`（RFC 6742） |
+| `TYPE_LP`(107) | `RecordLP` | `NewRecordLP(pref, fqdn)`, `…FromString`（RFC 6742） |
+| `TYPE_EUI48`(108) | `RecordEUI48` | `NewRecordEUI48([6]byte)`, `…FromString`（RFC 7043） |
+| `TYPE_EUI64`(109) | `RecordEUI64` | `NewRecordEUI64([8]byte)`, `…FromString`（RFC 7043） |
 | （未対応） | `RecordRaw` | `NewRecordRaw(rtype, data)` |
 
 SVCB パラメータ: `type SvcParam`, `NewSvcParam(key, value)`, `type SvcParamKey`,
